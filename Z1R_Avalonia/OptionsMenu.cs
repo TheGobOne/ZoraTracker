@@ -704,7 +704,7 @@ public static class OptionsMenu
         (new[] { "ZORA Extras", "Extra Power Bracelet Blocks", "Progressive Items", "Custom LEVEL Name" }, "ZORA Extras",
             "Extra randomizer options that only some seeds use, such as 4th Sword, Pegasus Boots and Progressive Items. Check the ones your seed uses. Custom LEVEL Name, at the bottom, replaces \"LEVEL\" in the dungeon headers with a name of your choice."),
         (new[] { "Paste Flags" }, "Paste Flags",
-            "Copy the Z1R and ZORA flag strings from the ZORA site, paste them in, then click Apply to set the options and close the box (pasting alone sets them too). The matching options are checked for you, and Boots and the four block and hint options show a ? (Random) when the flags left them to chance."),
+            "Paste the Z1R and ZORA flag strings (or the whole \"Copy race info\" text) from the ZORA site, then click Apply to set the options and close the box (pasting alone sets them too). The matching options are checked for you, and Boots and the four block and hint options show a ? (Random) when the flags left them to chance."),
         (new[] { "@0.021,0.744,0.979,0.844" }, "Recent saves",
             "Your three most recently loaded save files, newest first. Click one to resume that run."),
         (new[] { "Load Save" }, "Load a save",

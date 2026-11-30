@@ -263,8 +263,12 @@ public static class CoopSync
         return versionInBounds(v);
     }
 
+    // keys whose partner value we refused (see refuseKey): the partner's version, sent for them outside a hello snapshot until ours changes
+    private static readonly Dictionary<string, (long v, string w)> refusedVersions = new Dictionary<string, (long v, string w)>();
+
     private static void setVersion(string key, (long v, string w) x)
     {
+        refusedVersions.Remove(key);
         versions[key] = x;
         if (x.v > versionClock) versionClock = x.v;
     }
@@ -308,6 +312,7 @@ public static class CoopSync
     public static void testSetVersion(string key, (long v, string w)? x)
     {
         if (key == null) return;
+        refusedVersions.Remove(key);
         if (x is (long, string) xv) versions[key] = xv; else versions.Remove(key);
     }
 
@@ -336,6 +341,11 @@ public static class CoopSync
     /// it holds our own older value: a stale echo). Our state is then sent again.
     public static bool unversionedTakes(string theirPrevious, string theirs, string ours, bool weEditedRecently = false) =>
         (theirPrevious == null || theirPrevious != theirs) && theirs != ours && !weEditedRecently;
+    /// Does the sender of this Items message send its real level 9 triforce count? 3.1 and older (no IntraHeartGuesses property) and WPF (never
+    /// sets ProgressiveBoxTiers) always send the default 8.
+    public static bool sendsRealLevel9Count(Newtonsoft.Json.Linq.JToken items) =>
+        items is Newtonsoft.Json.Linq.JObject o && o["IntraHeartGuesses"] != null && o["ProgressiveBoxTiers"]?.Type == Newtonsoft.Json.Linq.JTokenType.String;
+
     private static readonly long recentEditTicks = TimeSpan.FromSeconds(5.0).Ticks;
     private static bool editedRecently(string key) => localEditTicks.TryGetValue(key, out var t) && DateTime.UtcNow.Ticks - t < recentEditTicks;
 
@@ -725,14 +735,17 @@ public static class CoopSync
     }
 
     /// The versions this message carries, for these keys (all keys of the kind when null), as {"w":[writers],"k":{key:[number, writer index]}}.
-    private static Newtonsoft.Json.Linq.JObject versionsJson(string kind, IEnumerable<string> keys)
+    private static Newtonsoft.Json.Linq.JObject versionsJson(string kind, IEnumerable<string> keys, bool snapshot)
     {
         var prefix = kind + "/";
         var writers = new List<string>();
         var k = new Newtonsoft.Json.Linq.JObject();
-        foreach (var key in keys ?? versions.Keys.Where(x => x.StartsWith(prefix, StringComparison.Ordinal)))
+        foreach (var key in keys ?? versions.Keys.Concat(refusedVersions.Keys).Distinct().Where(x => x.StartsWith(prefix, StringComparison.Ordinal)).ToList())
         {
-            if (!key.StartsWith(prefix, StringComparison.Ordinal) || !versions.TryGetValue(key, out var v) || v.v <= 0) continue;
+            if (!key.StartsWith(prefix, StringComparison.Ordinal)) continue;
+            var v = versionOf(key);
+            if (!snapshot && refusedVersions.TryGetValue(key, out var r) && compareVersions(r.v, r.w, v.v, v.w) > 0) v = r;
+            if (v.v <= 0) continue;
             var wi = writers.IndexOf(v.w);
             if (wi < 0) { wi = writers.Count; writers.Add(v.w); }
             k[key.Substring(prefix.Length)] = new Newtonsoft.Json.Linq.JArray(v.v, wi);
@@ -754,7 +767,7 @@ public static class CoopSync
         var t = Newtonsoft.Json.Linq.JToken.Parse(json);
         var c = versionCarrier(t);
         if (c == null) return json;
-        c["SyncV"] = versionsJson(kind, keys);
+        c["SyncV"] = versionsJson(kind, keys, snapshot);
         if (kind == "Overworld")
         {
             c[NewMarkersField] = true;
@@ -828,6 +841,8 @@ public static class CoopSync
         public readonly HashSet<string> Displaced = new HashSet<string>();
         /// The partner's message lacks a version of ours that is higher than theirs (a lost or crossing message): ours goes to them again.
         public bool Resend;
+        /// Items: the sender has no Shuffle Type Anywhere spots (3.2 and older, web, or Anywhere off), see keepOurShuffleItems.
+        public bool SenderNoSpots;
         /// Overworld: the shop arrays this message versions per shop (a 3.1 tracker versions only the whole array).
         public readonly HashSet<string> PerIndex = new HashSet<string>();
         /// (a whole shop array also counts as taken when one of its shops is: Program.cs passes the array only then, and applyShopGlobals takes it shop by shop)
@@ -857,10 +872,11 @@ public static class CoopSync
         stampAll();
         var (present, snap, inV) = takeVersions(kind, payload);
         var m = new Merge { Kind = kind, Versioned = present, Snapshot = snap };
+        m.SenderNoSpots = kind == "Items" && payload is Newtonsoft.Json.Linq.JObject items && items[ShuffleSpotsField] == null;
         var theirs = stateFromPayload(kind, payload);
-        // (3.1 and older trackers always send the default 8 without a version: that one is neither taken nor answered. Any other count without
-        // a version is real, e.g. from a loaded save. A snapshot's 8 is answered when ours has a version, such as a pasted count)
-        if (kind == "Items" && theirs.TryGetValue(level9TriforcesKey, out var l9) && l9 == "8" && !(inV.TryGetValue(level9TriforcesKey, out var l9v) && l9v.v > 0)
+        // (a tracker that always sends the default 8, see sendsRealLevel9Count: that one without a version is neither taken nor answered. Any other
+        // count without a version is real, e.g. from a loaded save. A snapshot's 8 is answered when ours has a version, such as a pasted count)
+        if (kind == "Items" && !sendsRealLevel9Count(payload) && theirs.TryGetValue(level9TriforcesKey, out var l9) && l9 == "8" && !(inV.TryGetValue(level9TriforcesKey, out var l9v) && l9v.v > 0)
             && !(snap && versionOf(level9TriforcesKey).v > 0)) theirs.Remove(level9TriforcesKey);
         if (kind == "Overworld") shopMerge = m;
         if (present)
@@ -1045,6 +1061,7 @@ public static class CoopSync
     /// A box that still cannot take its item gets its old one back and is marked failed (see endMerge). UI thread, inside applyRemote.
     public static void applyBoxes(Merge m, List<(SaveAndLoad.Box src, TrackerModel.Box dest)> pairs)
     {
+        keepOurShuffleItems(m, pairs);
         var todo = pairs.Where(p => p.src != null && p.dest != null && m.Takes(boxKey(p.dest))
                                     && (p.src.CellCurrent != p.dest.CellCurrent() || p.src.PlayerHas != p.dest.PlayerHas().AsInt() || p.src.ShuffleLevel != p.dest.ShuffleLevel)).ToList();
         var old = todo.Select(p => (cell: p.dest.CellCurrent(), has: p.dest.PlayerHas(), level: p.dest.ShuffleLevel)).ToList();
@@ -1058,6 +1075,78 @@ public static class CoopSync
                 if (old[k].level >= 0) todo[k].dest.AttemptToSetForLevel(old[k].cell, old[k].has, old[k].level);
                 else todo[k].dest.AttemptToSet(old[k].cell, old[k].has);
             }
+    }
+
+    /// What one side cannot show stays as it is here, without counting as a failed apply (that sent the old value back with a newer version,
+    /// and cleared the box of the tracker that could hold the item). An item allowed once is never given up when its new home there is a box
+    /// refused here or a spot we cannot show: it would be in no box of ours.
+    private static void keepOurShuffleItems(Merge m, List<(SaveAndLoad.Box src, TrackerModel.Box dest)> pairs)
+    {
+        bool mapOrCompass(int v) => v == TrackerModel.ITEMS.MAP || v == TrackerModel.ITEMS.COMPASS;
+        var taken = pairs.Where(p => p.src != null && p.dest != null && m.Takes(boxKey(p.dest))).ToList();
+        // first decide over all pairs, then change anything (a box refused late in the list can keep an item an earlier box gives up)
+        var refused = new HashSet<TrackerModel.Box>();
+        var kept = new HashSet<TrackerModel.Box>();   // refused boxes that keep our item
+        var homeless = new HashSet<int>();            // their items whose box there is refused here, or that sit in a spot we cannot show
+        var spotOf = new Dictionary<int, string>();   // such a spot item -> its spot's key
+        var usedSpots = new HashSet<string>();
+        if (!TrackerModel.ShuffleAnywhere && m.Theirs != null)
+            for (int k = 0; k < 27; k++)
+            {
+                var sk = boxKey("spot" + k);
+                if (m.Takes(sk) && m.Theirs.TryGetValue(sk, out var s) && int.TryParse(s.Split(',')[0], out var item) && item >= 0) { homeless.Add(item); spotOf[item] = sk; }
+            }
+        // theirs is a map or compass we cannot hold, or ours is one they cannot: their version is not recorded either, so our snapshot cannot
+        // tie with theirs and overwrite their box
+        // shortcut: such a partner's real edit of a box where we hold a map or compass is ignored too; sync the Shuffle Type to lift this
+        foreach (var (src, dest) in taken)
+        {
+            if (!TrackerModel.ShuffleAnywhere && mapOrCompass(src.CellCurrent)) refused.Add(dest);
+            else if (m.SenderNoSpots && mapOrCompass(dest.CellCurrent())) { refused.Add(dest); kept.Add(dest); }
+            else continue;
+            homeless.Add(src.CellCurrent);
+        }
+        // shortcut: only items allowed once are kept this way; count copies if a multi-use item (heart container) goes missing
+        for (var changed = true; changed;)
+        {
+            changed = false;
+            foreach (var (src, dest) in taken)
+            {
+                var ours = dest.CellCurrent();
+                if (kept.Contains(dest) || ours < 0 || src.CellCurrent == ours || dest.Domain.MaxUses(ours) != 1 || !homeless.Contains(ours)) continue;
+                refused.Add(dest); kept.Add(dest);
+                homeless.Add(src.CellCurrent);   // (their item for this box has no home here now either)
+                if (spotOf.TryGetValue(ours, out var sk)) usedSpots.Add(sk);
+                changed = true;
+            }
+        }
+        foreach (var (src, dest) in taken)
+        {
+            var key = boxKey(dest);
+            if (refused.Contains(dest))
+            {
+                // (their newer edit replaced our item and empty is all we can show; left in place, an item that moved on to another box
+                // would be cleared there as our own edit, and that cleared their map)
+                if (!kept.Contains(dest)) dest.AttemptToSet(-1, TrackerModel.PlayerHas.NO);
+                refuseKey(m, key);
+            }
+            else if (m.SenderNoSpots && src.ShuffleLevel < 0 && dest.ShuffleLevel >= 0 && src.CellCurrent == dest.CellCurrent())
+            {
+                src.ShuffleLevel = dest.ShuffleLevel;   // (a 3.2 partner sends no level: ours stays, and a got / not got change still applies)
+                m.Theirs?.Remove(key);
+            }
+        }
+        // (the spot stays unrecorded too, so their next message keeps the item here again)
+        foreach (var sk in usedSpots) m.Taken.Remove(sk);
+    }
+
+    /// A partner's box value we do not take. Its version is sent back to them as ours, so they do not resend their whole Items state for it
+    /// each time ours arrives (finding 154); not in a hello snapshot, where that tie would win and overwrite their box.
+    private static void refuseKey(Merge m, string key)
+    {
+        if (key == null || !m.Taken.TryGetValue(key, out var v)) return;
+        refusedVersions[key] = v;
+        m.Taken.Remove(key);
     }
 
     /// Puts a partner's item in one of our boxes. When the item is allowed once and another box of ours holds it, the newer version keeps it:
@@ -1814,6 +1903,7 @@ public static class CoopSync
         clearStateCache();
         // the versions start again: every field is at version 0 until it is changed (here or by the partner)
         versions.Clear();
+        refusedVersions.Clear();
         versionBaselines.Clear();
         unsentEdits.Clear();
         mustSend.Clear();

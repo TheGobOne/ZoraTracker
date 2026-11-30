@@ -222,9 +222,6 @@ public static class Dungeon
         private int grabMouseX = -1, grabMouseY = -1;
         private readonly bool[,] grabContiguousRooms = new bool[8, 8];
         private DungeonRoomState[,] roomStatesIfGrabWereACut = null;
-        private bool[,] roomIsCircledIfGrabWereACut = null;
-        private DoorState[,] horizontalDoorsIfGrabWereACut = null;
-        private DoorState[,] verticalDoorsIfGrabWereACut = null;
         private readonly bool[,] selectedRooms = new bool[8, 8];   // rooms picked one by one (instead of a contiguous flood) to be cut out and moved
 
         // (port helper: F#'s Array2D.init)
@@ -272,9 +269,6 @@ public static class Dungeon
             grabMouseY = mouseY;
             for (int x = 0; x < 8; x++) for (int y = 0; y < 8; y++) grabContiguousRooms[x, y] = contigous[x, y];
             roomStatesIfGrabWereACut = init2D(8, 8, (x, y) => roomStates[x, y].Clone());
-            roomIsCircledIfGrabWereACut = init2D(8, 8, (x, y) => contigous[x, y] ? false : roomIsCircled[x, y]);
-            horizontalDoorsIfGrabWereACut = init2D(7, 8, (x, y) => contigous[x, y] || contigous[x + 1, y] ? DoorState.UNKNOWN : horizontalDoors[x, y].State);
-            verticalDoorsIfGrabWereACut = init2D(8, 7, (x, y) => contigous[x, y] || contigous[x, y + 1] ? DoorState.UNKNOWN : verticalDoors[x, y].State);
             return contigous;
         }
         public bool[,] StartGrab(int mouseX, int mouseY, DungeonRoomState[,] roomStates, bool[,] roomIsCircled, Door[,] horizontalDoors, Door[,] verticalDoors)
@@ -290,9 +284,6 @@ public static class Dungeon
                 return clone;
             });
 
-            roomIsCircledIfGrabWereACut = init2D(8, 8, (x, y) => contigous[x, y] ? false : roomIsCircled[x, y]);
-            horizontalDoorsIfGrabWereACut = init2D(7, 8, (x, y) => contigous[x, y] || contigous[x + 1, y] ? DoorState.UNKNOWN : horizontalDoors[x, y].State);
-            verticalDoorsIfGrabWereACut = init2D(8, 7, (x, y) => contigous[x, y] || contigous[x, y + 1] ? DoorState.UNKNOWN : verticalDoors[x, y].State);
             return contigous;
         }
 
@@ -370,19 +361,11 @@ public static class Dungeon
             var oldRoomIsCircled = (bool[,])roomIsCircled.Clone();
             var oldHorizontalDoors = init2D(horizontalDoors.GetLength(0), horizontalDoors.GetLength(1), (x, y) => horizontalDoors[x, y].State);
             var oldVerticalDoors = init2D(verticalDoors.GetLength(0), verticalDoors.GetLength(1), (x, y) => verticalDoors[x, y].State);
-            for (int x = 0; x < roomStatesIfGrabWereACut.GetLength(0); x++)
-                for (int y = 0; y < roomStatesIfGrabWereACut.GetLength(1); y++)
-                {
-                    var clone = roomStatesIfGrabWereACut[x, y];
-                    var target = roomStates[x, y];
-                    target.CSharp.CopyFrom(clone.CSharp);
-                    target.CSharp.FireChangedManually();
-                }
-
-
-            for (int x = 0; x < roomIsCircledIfGrabWereACut.GetLength(0); x++) for (int y = 0; y < roomIsCircledIfGrabWereACut.GetLength(1); y++) roomIsCircled[x, y] = roomIsCircledIfGrabWereACut[x, y];
-            for (int x = 0; x < horizontalDoorsIfGrabWereACut.GetLength(0); x++) for (int y = 0; y < horizontalDoorsIfGrabWereACut.GetLength(1); y++) horizontalDoors[x, y].State = horizontalDoorsIfGrabWereACut[x, y];
-            for (int x = 0; x < verticalDoorsIfGrabWereACut.GetLength(0); x++) for (int y = 0; y < verticalDoorsIfGrabWereACut.GetLength(1); y++) verticalDoors[x, y].State = verticalDoorsIfGrabWereACut[x, y];
+            // Cut from the current state, not a cut-time copy, so a partner's edits made while the rooms were carried stay:
+            // the grabbed rooms lose their circles and the doors touching them, then the copy below brings those along.
+            for (int x = 0; x < 8; x++) for (int y = 0; y < 8; y++) if (grabContiguousRooms[x, y]) roomIsCircled[x, y] = false;
+            for (int x = 0; x < 7; x++) for (int y = 0; y < 8; y++) if (grabContiguousRooms[x, y] || grabContiguousRooms[x + 1, y]) horizontalDoors[x, y].State = DoorState.UNKNOWN;
+            for (int x = 0; x < 8; x++) for (int y = 0; y < 7; y++) if (grabContiguousRooms[x, y] || grabContiguousRooms[x, y + 1]) verticalDoors[x, y].State = DoorState.UNKNOWN;
 
             // Clear the source cells that no grabbed room lands on, before copying.
             // A co-op partner then sees the old room go away before the moved one arrives, so a moved transport is not refused there as a third copy.
@@ -468,7 +451,6 @@ public static class Dungeon
                 }
             }
             roomStatesIfGrabWereACut = null;
-            roomIsCircledIfGrabWereACut = null;
         }
         public void Log()
         {

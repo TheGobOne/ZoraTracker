@@ -13,6 +13,22 @@ permissions:
   contents: write
 
 jobs:
+  version-check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Release tag, GlobalAssemblyInfo.fs and CurrentReleaseLabel must agree
+        shell: bash
+        run: |
+          info=$(sed -n 's/.*AssemblyInformationalVersion("\([^"]*\)").*/\1/p' GlobalAssemblyInfo.fs)
+          label=$(sed -n 's/.*CurrentReleaseLabel = "\([^"]*\)".*/\1/p' Z1R_Avalonia/CustomComboBoxes.cs)
+          echo "GlobalAssemblyInfo.fs: $info  CurrentReleaseLabel: $label"
+          if [ -z "$info" ] || [ "$info" != "$label" ]; then echo "::error::Version strings differ"; exit 1; fi
+          if [ "${{ github.event_name }}" = "release" ]; then
+            tag="${{ github.event.release.tag_name }}"
+            if [ "${tag#v}" != "$info" ]; then echo "::error::Release tag $tag does not match $info"; exit 1; fi
+          fi
+
   macos:
     runs-on: macos-15-intel
     steps:
@@ -63,7 +79,7 @@ jobs:
 
   attach:
     if: github.event_name == 'release'
-    needs: [macos, linux]
+    needs: [version-check, macos, linux]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4

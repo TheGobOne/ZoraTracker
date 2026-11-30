@@ -350,3 +350,6 @@ MigrationBackup/
 .ionide/
 
 CLAUDE.md
+
+# Release zips
+dist/

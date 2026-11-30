@@ -27,6 +27,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -562,7 +563,7 @@ public static class Program
             {
                 // (WPF: an IShellLink saved as ZTracker.lnk; Windows only, see Platform.CreateShortcut)
                 var cwd = Path.GetDirectoryName(Process.GetCurrentProcess().MainModule.FileName);
-                Platform.CreateShortcut(Path.Combine(cwd, "ZTracker.lnk"), Path.Combine(cwd, Graphics.ExeName), cwd, Path.Combine(cwd, "icons/ztlogo64x64.ico"), "Launch ZORATracker");
+                Platform.CreateShortcut(Path.Combine(cwd, "ZTracker.lnk"), Path.Combine(cwd, Graphics.ExeName), cwd, Path.Combine(cwd, "ztlogo64x64.ico"), "Launch ZORATracker");
             }
 #endif
 
@@ -2465,6 +2466,26 @@ public static class Program
                     TrackerModel.ShuffleBetweenLevels = !zoraAnywhere && (TrackerModel.ShuffleMaps || TrackerModel.ShuffleTriforces);
                     TrackerModel.ApplyShuffleAnywhereCaps();
                 }
+                // a ZORA-made file writes both 4th Sword slots off and no Progressive Items: its ZORA flags say them (the web build too).
+                // Set on loadData.Items, which the load's 4th Sword step reads later
+                if (loadData?.Overworld is SaveAndLoad.Overworld zow4 && zow4.Shuffle < 0 && zow4.BootsReplaceBoomerangs >= 0 && zow4.ProgressiveItems < 0 && zow4.LegacyMode < 0
+                    && loadData.Items != null && loadData.Items.FourthSwordOn < 0
+                    && !string.IsNullOrEmpty(loadData.ZoraFlags) && FlagPaste.decodeZora(loadData.ZoraFlags) is var (zp4, zerr4) && zerr4 == null)
+                {
+                    if (zp4.FourthSword != FlagPaste.Tri.Random)   // (Random: not known from the flags, the slots decide as before)
+                    {
+                        var fourthOn = zp4.FourthSword == FlagPaste.Tri.On && !TrackerModel.LegacyMode;
+                        loadData.Items.FourthSwordOn = fourthOn ? 1 : 0;
+                        if (fourthOn && loadData.Items.Level2StairBox != null)
+                        {
+                            loadData.Items.Level2StairBoxEnabled = zp4.FourthInLevel2;
+                            loadData.Items.Level9FloorBoxEnabled = !zp4.FourthInLevel2;
+                        }
+                    }
+                    if (!TrackerModel.LegacyMode) TrackerModel.ProgressiveItems = zp4.Progressive || zp4.FourthSword == FlagPaste.Tri.On;   // (project rule: the 4th sword turns it on)
+                }
+                // a tile that stops being a shop loses its price, but not while a load or a co-op apply puts tiles back (they bring their own prices)
+                TrackerModel.shopPriceClearAllowed = FuncConvert.FromFunc(() => !Timeline.isCurrentlyLoadingASave && !CoopSync.isApplyingOverworldFromSync);
                 // with Progressive Items there can be up to 4 progressive swords (P1-P4) and 2 of each base ring / candle / arrow (the second one becomes the upgrade; boomerangs / boots work the same way)
                 OverworldItemGridUI.ApplyProgressiveItemCaps();
                 TrackerModel.CustomLevelName =
@@ -2986,7 +3007,7 @@ public static class Program
                 addDarkTheme(dialog);
                 TextBox mkInfo(string t) => new TextBox { Text = t, IsReadOnly = true, BorderThickness = new Thickness(0.0), Foreground = Brushes.Orange, TextWrapping = TextWrapping.Wrap, Width = 600.0, Margin = new Thickness(0.0, 0.0, 0.0, 8.0) };
                 TextBox mkInput() => new TextBox { Width = 600.0, FontSize = 16.0, Foreground = Brushes.Orange, Background = Brushes.Black, BorderBrush = Brushes.Orange, CaretBrush = Brushes.Orange, Margin = new Thickness(0.0, 0.0, 0.0, 10.0) };
-                var intro = mkInfo("Paste the flag strings from the ZORA site and the tracker ticks the matching startup options when you paste, or when you click Apply. Leave a box empty to leave those settings alone. You can also paste a seed's file name (with or without .nes) into either box, or drop the seed file on this window: both flag strings are read from the name.");
+                var intro = mkInfo("Paste the flag strings from the ZORA site and the tracker ticks the matching startup options when you paste, or when you click Apply. Leave a box empty to leave those settings alone. You can also paste the site's \"Copy race info\" text or a seed's file name (with or without .nes) into either box, or drop the seed file on this window: both flag strings are read from it.");
                 var (z1rBox, zoraBox) = (mkInput(), mkInput());
                 var result = mkInfo("");
                 result.IsVisible = false;
@@ -3035,7 +3056,8 @@ public static class Program
                     var (z1r, zora) = ((z1rBox.Text ?? "").Trim(), (zoraBox.Text ?? "").Trim());
                     // a seed file name (or a dropped file) in either box: the Z1R and ZORA flags come out of the name
                     var zoraFromName = false;
-                    var named = FlagPaste.parseFileName(z1r) ?? (zoraGivenByDrop ? null : FlagPaste.parseFileName(zora));
+                    var race = FlagPaste.parseRaceInfo(z1r) ?? FlagPaste.parseRaceInfo(zora);
+                    var named = race ?? FlagPaste.parseFileName(z1r) ?? (zoraGivenByDrop ? null : FlagPaste.parseFileName(zora));
                     if (named != null && zoraGivenByDrop)
                     {
                         // a dropped tracker file's ZoraFlags win: only the Z1R part of a seed file name still in the Z1R box is used
@@ -3048,8 +3070,8 @@ public static class Program
                         (z1r, zora, zoraFromName) = (named.Z1R, named.Zora, true);   // (an empty ZORA part means every ZORA flag is at its default)
                         z1rBox.Text = z1r;
                         zoraBox.Text = zora;
-                        lines.Add($"File name read: ZORA {named.Version}, seed {named.Seed}{(named.Music ? ", random music" : "")}");
-                        if (zora == "") lines.Add("The name has no ZORA flags (the site leaves them out when every ZORA flag is at its default), so every ZORA Extra was set to Off.");
+                        lines.Add($"{(race != null ? "Race info" : "File name")} read: ZORA {named.Version}, seed {named.Seed}{(named.Music ? ", random music" : "")}");
+                        if (zora == "") lines.Add($"The {(race != null ? "race info" : "name")} has no ZORA flags (the site leaves them out when every ZORA flag is at its default), so every ZORA Extra was set to Off.");
                         var newer = FlagPaste.newerReleaseWarning(named.Version);
                         if (newer != null) lines.Add(newer);
                     }
@@ -3231,27 +3253,28 @@ public static class Program
                         if (doneShown && lastApplied == ((z1rBox.Text ?? ""), (zoraBox.Text ?? ""))) wh.Set();
                         else applyAndMaybeClose();
                     };
-                // pasting into either box applies straight away
-                // (WPF: DataObject.AddPastingHandler, then doApply at Background priority once the text is in; Avalonia: PastingFromClipboard)
-                // (applied when the pasted text arrives, not at a fixed time after the paste: on Linux X11 the clipboard is read
-                // asynchronously, so a Background post could run before the text was in the box)
+                // pasting into either box applies straight away. The clipboard is read here: a single-line box may keep only the first line of a paste,
+                // and race info is several lines (it goes in whole; doApply then splits it between the two boxes)
                 foreach (var box in new[] { z1rBox, zoraBox })
-                {
-                    var pastePending = false;
-                    box.PastingFromClipboard += (_, _) =>
+                    box.PastingFromClipboard += async (_, pe) =>
                     {
-                        pastePending = true;
-                        // a paste that changes nothing fires no TextChanged: clear the flag later, or the next typed key would apply.
-                        // (a timer, not a Background post: on X11 the pasted text can arrive after a Background post has already run)
-                        DispatcherTimer.RunOnce(() => pastePending = false, TimeSpan.FromSeconds(1.0));
+                        pe.Handled = true;   // (before the await, so the box does not paste as well)
+                        try
+                        {
+                            var clipboard = TopLevel.GetTopLevel(box)?.Clipboard;
+                            var text = clipboard == null ? null : await clipboard.TryGetTextAsync();
+                            if (string.IsNullOrWhiteSpace(text)) return;
+                            if (FlagPaste.parseRaceInfo(text) != null) box.Text = text;
+                            else
+                            {
+                                var (newText, caret) = FlagPaste.splicePaste(box.Text, text, box.SelectionStart, box.SelectionEnd, box.CaretIndex);
+                                box.Text = newText;
+                                box.SelectionStart = box.SelectionEnd = box.CaretIndex = caret;
+                            }
+                            doApply();
+                        }
+                        catch (Exception ex) { TrackerModelOptions.DebugConfig.Log($"[PasteFlags] paste failed: {ex.Message}"); }
                     };
-                    box.TextChanged += (_, _) =>
-                    {
-                        if (!pastePending) return;
-                        pastePending = false;
-                        Dispatcher.UIThread.Post(() => doApply(), DispatcherPriority.Background);
-                    };
-                }
                 // a seed file (.nes, .spoiler.txt or .tracker.json) dropped on the dialog: its name holds both flag strings.
                 // A tracker file whose name holds no flags (ZORA 2.0.0 named them zora-<version>-seed-<seed>-tracker.json) is read instead: its ZoraFlags gives the ZORA string.
                 DragDrop.SetAllowDrop(dialog, true);

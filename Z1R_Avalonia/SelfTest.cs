@@ -180,15 +180,45 @@ public static class SelfTest
             var (z18, err18) = FlagPaste.decodeZora("18.1!5I5HHHX0dg");
             if (z18 == null) fail("ZORA flags (version 18): " + err18);
             else if (!(z18.Progressive && z18.FourthSword == FlagPaste.Tri.On && z18.BootsReplaceBoomerangs == FlagPaste.Tri.On)) fail("ZORA flags (version 18) decoded wrong");
-            // an all-zero version 22 string must be accepted (the current version, 23, is checked below)
+            // an all-zero version 22 string must be accepted (version 23 is checked below)
             var (z22, err22) = FlagPaste.decodeZora("22.0");
             if (z22 == null) fail("ZORA flags (version 22): " + err22);
             // the version is plain digits with no leading zero (the spec's ^([1-9][0-9]*)\.): a sign, a space or a leading zero is refused
             foreach (var bad in new[] { "+18.0", "18 .0", "018.0", "0.0", "-1.0" })
                 if (FlagPaste.decodeZora(bad).ok != null) fail($"ZORA flags '{bad}' were accepted (the version must be digits with no leading zero)");
             // a newer version is read anyway, with a warning (and its extra digits are not an error: they are fields this tracker does not know)
-            var (z24, err24) = FlagPaste.decodeZora("24.1");
-            if (z24 == null || z24.Warning == null) fail("ZORA flags (version 24, newer than the tracker) were refused or gave no warning: " + err24);
+            var (z25, err25) = FlagPaste.decodeZora("25.1");
+            if (z25 == null || z25.Warning == null) fail("ZORA flags (version 25, newer than the tracker) were refused or gave no warning: " + err25);
+            // the site's "Copy race info" block (CRLF as Windows copies it; without its ZORA flags line, as for default flags)
+            {
+                var race = "ZORA v2.0.3 2026-11-29 8b60e64c\nSeed: 3715144348\nFlags: 2I2hwMUISmzGj3B6aIikqhvty57zoeZN06mOuOhLl\nZORA flags: 22.ioOZMqAM6RtI\nSeed code: MagicalSword, Book, Compass, Heart\nRace ROM: off\nSpoiler log: None";
+                foreach (var text in new[] { race, race.Replace("\n", "\r\n") })
+                {
+                    var f = FlagPaste.parseRaceInfo(text);
+                    if (f == null || f.Version != "2.0.3" || f.Seed != "3715144348" || f.Z1R != "2I2hwMUISmzGj3B6aIikqhvty57zoeZN06mOuOhLl" || f.Zora != "22.ioOZMqAM6RtI") fail($"race info read wrong: {f}");
+                    else if (FlagPaste.decodeZ1R(f.Z1R).error != null || FlagPaste.decodeZora(f.Zora).error != null) fail("race info: its flag strings did not decode");
+                }
+                var defaults = FlagPaste.parseRaceInfo(race.Replace("ZORA flags: 22.ioOZMqAM6RtI\n", ""));
+                if (defaults == null || defaults.Zora != "" || defaults.Z1R == "") fail($"race info without a ZORA flags line read wrong: {defaults}");
+                if (FlagPaste.parseRaceInfo("GmCbTYod8E8ige6igkDR1ZyxsOpshPXUUTcU5") != null || FlagPaste.parseRaceInfo("ZORA flags: 22.0") != null) fail("text without a Flags line was read as race info");
+                // finding 189: a lone Flags line (no "ZORA <version>" or "Seed:" line) is not race info; with a Seed line it is
+                if (FlagPaste.parseRaceInfo("Flags: 2I2hwMUISmzGj3B6aIikqhvty57zoeZN06mOuOhLl") != null) fail("a lone Flags line was read as race info");
+                if (FlagPaste.parseRaceInfo("Seed: 3715144348\nFlags: 2I2hwMUISmzGj3B6aIikqhvty57zoeZN06mOuOhLl")?.Z1R != "2I2hwMUISmzGj3B6aIikqhvty57zoeZN06mOuOhLl") fail("a Seed and Flags block was not read as race info");
+                // the site's "Copy bug report info" block: "Z1R flags:", and "(none)" for default ZORA flags
+                var bug = FlagPaste.parseRaceInfo("ZORA 2.0.3\nBETA SETTINGS IN USE: x\nSeed: 1\nZ1R flags: GmCbTYod8E8ige6igkDR1ZyxsOpshPXUUTcU5\nZORA flags: (none)\nROM: PRG0\nSeed code: (none)");
+                if (bug == null || bug.Version != "2.0.3" || bug.Seed != "1" || bug.Z1R != "GmCbTYod8E8ige6igkDR1ZyxsOpshPXUUTcU5" || bug.Zora != "") fail($"bug report info read wrong: {bug}");
+            }
+            // the Paste Flags boxes' paste: the clip's first line replaces the selection (either way round) or goes in at the caret, all clamped
+            foreach (var (old, clip, s0, s1, caret, text, after) in new[] {
+                ("abcdef", "XY\r\nZ", 2, 4, 0, "abXYef", 4),
+                ("abcdef", "XY", 4, 2, 0, "abXYef", 4),
+                ("abc", "X", 1, 1, 2, "abXc", 3),
+                ("abc", "X", -5, 99, 0, "X", 1),
+                ("abc", "X", 7, 7, 7, "abcX", 4) })
+            {
+                var got = FlagPaste.splicePaste(old, clip, s0, s1, caret);
+                if (got != (text, after)) fail($"splicePaste(\"{old}\", clip, {s0}, {s1}, {caret}) gave (\"{got.text}\", {got.caret}), should be (\"{text}\", {after})");
+            }
             // seed file names, every way they can arrive
             {
                 var full = "zora-2.0.1-91250lSP91JdxpR4V55maWlQu8UJ3A-20.7KrCiA5uIm16-2011";
@@ -205,7 +235,7 @@ public static class SelfTest
                 if (test == null || test.Version != "2.0.1-a1b2c3d-test" || !test.Music || test.Z1R != "8hq4BeR1JXo89BJ2" || test.Zora != "18.1" || test.Seed != "5") fail("test-channel file name read wrong");
                 if (FlagPaste.parseFileName("zora-seed-123.nes") != null) fail("an old-style file name was read as flags");
                 if (FlagPaste.parseFileName("AP_123_P1_Link.nes") != null) fail("an Archipelago file name was read as flags");
-                if (FlagPaste.newerReleaseWarning("2.0.1") != null || FlagPaste.newerReleaseWarning("2.1.0") == null) fail("newer-release warning wrong");
+                if (FlagPaste.newerReleaseWarning("2.0.3") != null || FlagPaste.newerReleaseWarning("2.1.0") == null) fail("newer-release warning wrong");
             }
             // "22.0" passes whatever the field table holds, so also build a version 22 string with the four newest fields set.
             // The radixes below are copied from zora-flags.json (spec 1.0, current_version 22), in position order, apart from FlagPaste's own table.
@@ -242,6 +272,13 @@ public static class SelfTest
                 if (z23 == null || z23.Warning != null) fail($"ZORA flags (version 23, '23.{p23}') were refused or gave a warning: {err23}");
                 else if (z23.ShuffleTriforces != FlagPaste.Tri.On || z23.ShuffleMapsCompasses != FlagPaste.Tri.Between) fail($"ZORA flags (version 23, '23.{p23}') decoded the pool flags wrong");
                 if (FlagPaste.decodeZora("22." + p23).error == null) fail($"ZORA flags: '22.{p23}' (version 23 fields set) was accepted as version 22");
+                // version 24 (ZORA 2.0.3): show_item_pickups 3, retry_only 2; retry_only is the top field, so this one has it set and nothing above
+                var n24 = System.Numerics.BigInteger.One;
+                foreach (var radix in r23.Append(3)) n24 *= radix;
+                var p24 = "";
+                while (n24 > 0) { p24 = alphabet63[(int)(n24 % 63)] + p24; n24 /= 63; }
+                var (z24, err24) = FlagPaste.decodeZora("24." + p24);
+                if (z24 == null || z24.Warning != null) fail($"ZORA flags (version 24, '24.{p24}') were refused or gave a warning: {err24}");
             }
             // the string the Paste Flags check below uses for "only the 4th sword": add_l4_sword On (in level 9), everything else Off, Progressive Items included
             var (z4, err4) = FlagPaste.decodeZora(fourthSwordOnlyZora);
@@ -355,6 +392,8 @@ public static class SelfTest
             if (!stuck)
             {
                 await pasteFlags("GmCbTYod8E8ige6igkDR1ZyxsOpshPXUUTcU5", "10.Km67jtU");
+                // (and again as one race info block in the top box: the same options)
+                await pasteFlags("ZORA v2.0.2\nSeed: 1\nFlags: GmCbTYod8E8ige6igkDR1ZyxsOpshPXUUTcU5\nZORA flags: 10.Km67jtU\nRace ROM: off", "");
                 if (startProgressive.IsChecked != true) fail("Paste Flags: Progressive Items was not checked");
                 if (startFourth.IsChecked != true || startLevel2.IsChecked != true || startLevel9.IsChecked == true) fail("Paste Flags: 4th Sword in Level 2 was not checked");
                 if (startBoots.IsChecked != null) fail($"Paste Flags: Pegasus Boots (Random in the flags) should be the third state (Off until confirmed), not {startBoots.IsChecked}");
@@ -928,6 +967,7 @@ public static class SelfTest
                     var d = DungeonSaveAndLoad.LoadAll(build());
                     if (d.Items.Level2StairBox == null || d.Overworld.ProgressiveItems != 0) fail("4th sword load: the test save has no level 2 slot, or Progressive Items is not 0");
                     d.Items.Level2StairBox = null;
+                    d.Items.FourthSwordOn = -1;
                     TrackerModel.ProgressiveItems = true;   // (the opposite of the save, so the load has to set it)
                     OverworldItemGridUI.fourthSwordStashItem = TrackerModel.ITEMS.BOW; OverworldItemGridUI.fourthSwordStashHas = TrackerModel.PlayerHas.YES;
                     SaveAndLoad.ApplyLoadedOptions(d.Overworld);   // (a real load applies the options first)
@@ -938,7 +978,7 @@ public static class SelfTest
                     d.Overworld.ProgressiveItems = 1;
                     SaveAndLoad.ApplyLoadedOptions(d.Overworld);
                     OverworldItemGridUI.ApplyLoadedFourthSword(d.Items);
-                    if (!TrackerModelOptions.FourthSwordEnabled) fail("4th sword load: an older save with Progressive Items on should leave the 4th sword unrestricted");
+                    if (TrackerModelOptions.FourthSwordEnabled) fail("4th sword load: an older save with Progressive Items on turned the 4th sword on");
                     TrackerModel.ProgressiveItems = false;   // (the next save must record it off)
                     // a save with the 4th sword in level 2 but Progressive Items 0 (a damaged or hand-edited save): Progressive Items comes on, with its caps
                     OverworldItemGridUI.ApplyProgressiveItemCaps();
@@ -1471,6 +1511,182 @@ public static class SelfTest
                 CoopSync.testSetVersion(k3, null); CoopSync.testSetVersion(k6, null);
                 b3.AttemptToSet(-1, NO); b6.AttemptToSet(-1, NO);
                 b3.AttemptToSet(s3.Item1, s3.Item2); b6.AttemptToSet(s6.Item1, s6.Item2);
+            }
+        });
+        // 6f (shuffle). A partner without Shuffle Type Anywhere must not clear our map or drop our triforce's level, and a map we cannot
+        // hold is left alone without being sent back.
+        guard("co-op shuffle partners", () =>
+        {
+            var b = TrackerModel.GetDungeon(2).Boxes[0];
+            var k = CoopSync.boxKey(b);
+            var was = (b.CellCurrent(), b.PlayerHas(), b.ShuffleLevel);
+            var b6 = TrackerModel.GetDungeon(5).Boxes[0];
+            var k6 = CoopSync.boxKey(b6);
+            var was6 = (b6.CellCurrent(), b6.PlayerHas(), b6.ShuffleLevel);
+            if (k == null || k6 == null) { fail("co-op shuffle: the level 3 or level 6 box has no name"); return; }
+            var anyWas = TrackerModel.ShuffleAnywhere;
+            var YES = TrackerModel.PlayerHas.YES; var NO = TrackerModel.PlayerHas.NO;
+            var MAP = TrackerModel.ITEMS.MAP; var TRI = TrackerModel.ITEMS.TRIFORCE;
+            CoopSync.Merge apply(int cell, TrackerModel.PlayerHas ph)
+            {
+                var m = new CoopSync.Merge { Kind = "Items", Versioned = true, SenderNoSpots = true };
+                m.Taken[k] = (9, "partner#1");
+                m.Theirs = new Dictionary<string, string> { [k] = "" };
+                CoopSync.applyBoxes(m, new List<(SaveAndLoad.Box, TrackerModel.Box)> { (new SaveAndLoad.Box { CellCurrent = cell, PlayerHas = ph.AsInt() }, b) });
+                return m;
+            }
+            try
+            {
+                TrackerModel.ShuffleAnywhere = true; TrackerModel.ApplyShuffleAnywhereCaps();
+                b.AttemptToSet(-1, NO);
+                if (!b.AttemptToSetForLevel(MAP, YES, 3)) { fail("co-op shuffle: could not put a map in level 3's box"); return; }
+                var m1 = apply(-1, NO);
+                if (b.CellCurrent() != MAP || b.ShuffleLevel != 3 || m1.Taken.ContainsKey(k) || m1.Failed.Count != 0)
+                    fail("co-op shuffle: a partner without spots changed our map box");
+                // finding 152: their message moves the Bow from level 6 into our map box. Level 3 is refused, so level 6 keeps the Bow
+                var BOW = TrackerModel.ITEMS.BOW;
+                b6.AttemptToSet(-1, NO);
+                if (!b6.AttemptToSet(BOW, YES)) { fail("co-op shuffle: could not put the Bow in level 6"); return; }
+                var m152 = new CoopSync.Merge { Kind = "Items", Versioned = true, SenderNoSpots = true };
+                m152.Taken[k] = (9, "partner#1"); m152.Taken[k6] = (9, "partner#1");
+                CoopSync.applyBoxes(m152, new List<(SaveAndLoad.Box, TrackerModel.Box)> {
+                    (new SaveAndLoad.Box { CellCurrent = BOW, PlayerHas = YES.AsInt() }, b), (new SaveAndLoad.Box { CellCurrent = -1, PlayerHas = NO.AsInt() }, b6) });
+                if (b.CellCurrent() != MAP || b6.CellCurrent() != BOW || m152.Taken.Count != 0 || m152.Failed.Count != 0)
+                    fail($"co-op shuffle: the Bow moved into a box we refuse was given up (level 3: {b.CellCurrent()}, level 6: {b6.CellCurrent()}; should be map, Bow)");
+                // and their later real clear of the Bow (level 3 emptied there) still clears level 6
+                var m152b = new CoopSync.Merge { Kind = "Items", Versioned = true, SenderNoSpots = true };
+                m152b.Taken[k] = (10, "partner#1"); m152b.Taken[k6] = (9, "partner#1");
+                CoopSync.applyBoxes(m152b, new List<(SaveAndLoad.Box, TrackerModel.Box)> {
+                    (new SaveAndLoad.Box { CellCurrent = -1, PlayerHas = NO.AsInt() }, b), (new SaveAndLoad.Box { CellCurrent = -1, PlayerHas = NO.AsInt() }, b6) });
+                if (b6.CellCurrent() != -1) fail("co-op shuffle: a partner's real clear of the Bow box was refused");
+                b.AttemptToSet(-1, NO);
+                if (!b.AttemptToSetForLevel(TRI, YES, 6)) { fail("co-op shuffle: could not put a level 6 triforce in level 3's box"); return; }
+                var m2 = apply(TRI, NO);
+                if (b.CellCurrent() != TRI || b.ShuffleLevel != 6 || !b.PlayerHas().Equals(NO) || m2.Theirs.ContainsKey(k) || m2.Failed.Count != 0)
+                    fail("co-op shuffle: an untagged triforce from a partner dropped our level, or its got state was not taken");
+                b.AttemptToSet(-1, NO);
+                TrackerModel.ShuffleAnywhere = false; TrackerModel.ApplyShuffleAnywhereCaps();
+                var m3 = apply(MAP, YES);
+                if (b.CellCurrent() != -1 || m3.Taken.ContainsKey(k) || m3.Failed.Count != 0)
+                    fail("co-op shuffle: a map we cannot hold was not left alone");
+                // their message puts a map where we had the Bow and the Bow in level 6: it moves, and nothing counts as our edit
+                if (!b.AttemptToSet(BOW, YES)) { fail("co-op shuffle: could not put the Bow in level 3"); return; }
+                var m4 = new CoopSync.Merge { Kind = "Items", Versioned = true };
+                m4.Taken[k] = (9, "partner#1"); m4.Taken[k6] = (9, "partner#1");
+                CoopSync.applyBoxes(m4, new List<(SaveAndLoad.Box, TrackerModel.Box)> {
+                    (new SaveAndLoad.Box { CellCurrent = MAP, PlayerHas = YES.AsInt() }, b), (new SaveAndLoad.Box { CellCurrent = BOW, PlayerHas = YES.AsInt() }, b6) });
+                if (b6.CellCurrent() != BOW || b.CellCurrent() != -1 || m4.Displaced.Count != 0 || m4.Failed.Count != 0)
+                    fail("co-op shuffle: the Bow did not move out of a box that got a map we cannot hold");
+            }
+            finally
+            {
+                // (both cleared before either is restored: a level 3 box that started with the Bow must find it free)
+                b.AttemptToSet(-1, NO); b6.AttemptToSet(-1, NO);
+                TrackerModel.ShuffleAnywhere = anyWas; TrackerModel.ApplyShuffleAnywhereCaps();
+                b.AttemptToSetForLevel(was.Item1, was.Item2, was.Item3);
+                b6.AttemptToSetForLevel(was6.Item1, was6.Item2, was6.Item3);
+                CoopSync.testSetVersion(k, null); CoopSync.testSetVersion(k6, null);
+            }
+        });
+        // 6f (shuffle sync). The M/C/Tri Shuffle spots and slots and a box's level tag arrive from a partner's own message; a tracker with
+        // shuffle off takes none of it. And a partner's level 9 count of 8 is known to be real by the fields only 3.2 and later send.
+        guard("co-op shuffle sync", () =>
+        {
+            Newtonsoft.Json.Linq.JToken json(string s) => Newtonsoft.Json.Linq.JToken.Parse(s);
+            if (!CoopSync.sendsRealLevel9Count(json("{\"IntraHeartGuesses\":null,\"ProgressiveBoxTiers\":\"\"}"))) fail("co-op level 9: a 3.2 message's count was not seen as real");
+            if (CoopSync.sendsRealLevel9Count(json("{\"ProgressiveBoxTiers\":\"\"}")) || CoopSync.sendsRealLevel9Count(json("{\"IntraHeartGuesses\":null,\"ProgressiveBoxTiers\":null}")))
+                fail("co-op level 9: the default 8 of a 3.1 or WPF message was seen as real");
+            if (!CoopSync.sendsRealLevel9Count(json(CoopSync.buildItemsJson()))) fail("co-op level 9: our own message's count was not seen as real");
+            if (TrackerModel.LegacyMode) return;   // (no shuffle there, and none of it is sent)
+            var flags = (TrackerModel.ShuffleMaps, TrackerModel.ShuffleCompasses, TrackerModel.ShuffleTriforces, TrackerModel.ShuffleBetweenLevels, TrackerModel.ShuffleAnywhere);
+            var spot = TrackerModel.shuffleSlotBoxes[4];
+            var box = TrackerModel.GetDungeon(2).Boxes[0];
+            var spotWas = (spot.CellCurrent(), spot.PlayerHas(), spot.ShuffleLevel);
+            var boxWas = (box.CellCurrent(), box.PlayerHas(), box.ShuffleLevel);
+            var (gotWas, chosenWas) = (TrackerModel.shuffleSlotGot[7], TrackerModel.shuffleSlotChosen[7]);
+            var YES = TrackerModel.PlayerHas.YES; var NO = TrackerModel.PlayerHas.NO;
+            var MAP = TrackerModel.ITEMS.MAP; var TRI = TrackerModel.ITEMS.TRIFORCE;
+            CoopSync.Merge take(params string[] keys)
+            {
+                var m = new CoopSync.Merge { Kind = "Items", Versioned = true };
+                foreach (var key in keys) m.Taken[key] = (9, "partner#1");
+                return m;
+            }
+            void clear() { spot.AttemptToSet(-1, NO); box.AttemptToSet(-1, NO); }
+            try
+            {
+                // Anywhere: a map in a spot and a tagged triforce in a level's box
+                TrackerModel.ShuffleMaps = TrackerModel.ShuffleCompasses = TrackerModel.ShuffleTriforces = true;
+                TrackerModel.ShuffleBetweenLevels = false; TrackerModel.ShuffleAnywhere = true; TrackerModel.ApplyShuffleAnywhereCaps();
+                clear();
+                if (!spot.AttemptToSetForLevel(MAP, YES, 5) || !box.AttemptToSetForLevel(TRI, YES, 6)) { fail("co-op shuffle: could not set up the spot and the box"); return; }
+                var sent = json(CoopSync.buildItemsJson());
+                var (spotKey, boxKey) = (CoopSync.boxKey(spot), CoopSync.boxKey(box));
+                clear();
+                var m = take(spotKey, boxKey);
+                var pairs = new List<(SaveAndLoad.Box, TrackerModel.Box)> { (sent.ToObject<SaveAndLoad.Items>().Dungeons[2].Boxes[0], box) };
+                CoopSync.addShuffleSpotPairs(sent, pairs);
+                CoopSync.applyBoxes(m, pairs);
+                CoopSync.applyShuffleWindow(m, sent);
+                if (spot.CellCurrent() != MAP || spot.ShuffleLevel != 5 || !spot.PlayerHas().Equals(YES)) fail("co-op shuffle: a partner's spot did not arrive with its level");
+                if (box.CellCurrent() != TRI || box.ShuffleLevel != 6 || m.Failed.Count != 0) fail("co-op shuffle: a partner's level tag on a box did not arrive");
+                // finding 153: an Anywhere partner moves the Bow from level 3's box into a spot. Between Levels here cannot show the spot,
+                // so level 3 keeps the Bow (box and spot both unrecorded); once the spot is empty there, their clear applies
+                var BOW = TrackerModel.ITEMS.BOW;
+                clear();
+                if (!spot.AttemptToSet(BOW, YES)) { fail("co-op shuffle: could not put the Bow in a spot"); return; }
+                var sentBow = json(CoopSync.buildItemsJson());
+                clear();
+                var sentEmpty = json(CoopSync.buildItemsJson());
+                TrackerModel.ShuffleAnywhere = false; TrackerModel.ShuffleBetweenLevels = true; TrackerModel.ApplyShuffleAnywhereCaps();
+                if (!box.AttemptToSet(BOW, YES)) { fail("co-op shuffle: could not put the Bow in level 3's box"); return; }
+                CoopSync.Merge between(Newtonsoft.Json.Linq.JToken payload, params string[] keys)
+                {
+                    var mb = take(keys);
+                    mb.Theirs = CoopSync.stateFromPayload("Items", payload);
+                    var pb = new List<(SaveAndLoad.Box, TrackerModel.Box)> { (payload.ToObject<SaveAndLoad.Items>().Dungeons[2].Boxes[0], box) };
+                    CoopSync.addShuffleSpotPairs(payload, pb);
+                    CoopSync.applyBoxes(mb, pb);
+                    CoopSync.applyShuffleWindow(mb, payload);
+                    return mb;
+                }
+                var m153 = between(sentBow, spotKey, boxKey);
+                if (box.CellCurrent() != BOW || m153.Taken.Count != 0 || m153.Failed.Count != 0)
+                    fail($"co-op shuffle: an item moved into a spot we cannot show was given up (level 3: {box.CellCurrent()}, still taken: {m153.Taken.Count})");
+                between(sentEmpty, spotKey, boxKey);
+                if (box.CellCurrent() != -1) fail("co-op shuffle: a partner's real clear was refused after their spot emptied");
+                // shuffle off, as on web: the spots are left alone
+                clear();
+                TrackerModel.ShuffleMaps = TrackerModel.ShuffleCompasses = TrackerModel.ShuffleTriforces = false;
+                TrackerModel.ShuffleBetweenLevels = TrackerModel.ShuffleAnywhere = false; TrackerModel.ApplyShuffleAnywhereCaps();
+                var none = new List<(SaveAndLoad.Box, TrackerModel.Box)>();
+                CoopSync.addShuffleSpotPairs(sent, none);
+                CoopSync.applyShuffleWindow(take(spotKey), sent);
+                if (none.Count != 0 || spot.CellCurrent() != -1 || spot.ShuffleLevel != -1) fail("co-op shuffle: a tracker with shuffle off took the partner's spots");
+                // finding 157: a partner's tagged triforce in a box lights the tagged level here too, and is not the box's own level's
+                if (!box.AttemptToSetForLevel(TRI, YES, 6) || !TrackerModel.ShuffleCredits(0, 6) || TrackerModel.ShuffleCredits(0, 2) || box.IsOwnTriforce)
+                    fail("co-op shuffle: a tagged triforce did not light its level only with shuffle off");
+                clear();
+                // Between Levels: a taken slot arrives, an untaken one changes nothing
+                TrackerModel.ShuffleMaps = TrackerModel.ShuffleCompasses = TrackerModel.ShuffleTriforces = true;
+                TrackerModel.ShuffleBetweenLevels = true;
+                TrackerModel.SetShuffleSlot(2, 1, true, 5);
+                var sentSlots = json(CoopSync.buildItemsJson());
+                TrackerModel.SetShuffleSlot(2, 1, false, -1);
+                CoopSync.applyShuffleWindow(take(), sentSlots);
+                if (TrackerModel.shuffleSlotGot[7]) fail("co-op shuffle: a slot that was not taken changed");
+                CoopSync.applyShuffleWindow(take(CoopSync.shuffleSlotKey(7)), sentSlots);
+                if (!TrackerModel.shuffleSlotGot[7] || TrackerModel.shuffleSlotChosen[7] != 5) fail("co-op shuffle: a partner's slot did not arrive");
+            }
+            finally
+            {
+                clear();
+                (TrackerModel.ShuffleMaps, TrackerModel.ShuffleCompasses, TrackerModel.ShuffleTriforces, TrackerModel.ShuffleBetweenLevels, TrackerModel.ShuffleAnywhere) = flags;
+                TrackerModel.ApplyShuffleAnywhereCaps();
+                spot.AttemptToSetForLevel(spotWas.Item1, spotWas.Item2, spotWas.Item3);
+                box.AttemptToSetForLevel(boxWas.Item1, boxWas.Item2, boxWas.Item3);
+                TrackerModel.SetShuffleSlot(2, 1, gotWas, chosenWas);
+                CoopSync.testSetVersion(CoopSync.boxKey(box), null);   // (drops the version kept for the refused box)
             }
         });
         // 6g. issue 35: a half-upgraded progressive item (the blue candle, two uses with Progressive Items on) can move from one slot to another slot

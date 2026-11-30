@@ -259,6 +259,12 @@ public static class CoopTest
             s.Add((fourthOn, () => { OverworldItemGridUI.SetFourthSwordLocation(2); CoopSync.noteFourthSwordChanged(); }));
             expects[fourthOn] = () => TrackerModel.level9FloorBoxEnabled && !TrackerModel.level2StairBoxEnabled && TrackerModel.ProgressiveItems ? null : "the 4th sword is not at level 9 with Progressive Items on";
             s.Add(("dungeon 1 triforce", () => { if (!TrackerModel.GetDungeon(0).PlayerHasTriforce()) TrackerModel.GetDungeon(0).ToggleTriforce(); }));
+            const string spotMap = "shuffle: a level 5 map in a spot";
+            s.Add((spotMap, () => TrackerModel.shuffleSlotBoxes[4].AttemptToSetForLevel(TrackerModel.ITEMS.MAP, YES, 4)));
+            expects[spotMap] = () => TrackerModel.shuffleSlotBoxes[4].CellCurrent() == TrackerModel.ITEMS.MAP && TrackerModel.shuffleSlotBoxes[4].ShuffleLevel == 4 ? null : "the spot does not hold a level 5 map";
+            const string boxCompass = "shuffle: a level 2 compass in level 5's box";
+            s.Add((boxCompass, () => TrackerModel.GetDungeon(4).Boxes[0].AttemptToSetForLevel(TrackerModel.ITEMS.COMPASS, NO, 1)));
+            expects[boxCompass] = () => TrackerModel.GetDungeon(4).Boxes[0].CellCurrent() == TrackerModel.ITEMS.COMPASS && TrackerModel.GetDungeon(4).Boxes[0].ShuffleLevel == 1 ? null : "level 5's box does not hold a level 2 compass";
             s.Add(("notes", () => OverworldItemGridUI.notesTextBox.Text = "co-op test note from A"));
         }
         else
@@ -308,6 +314,10 @@ public static class CoopTest
             s.Add(("player progress off", () => TrackerModel.playerProgressAndTakeAnyHearts.PlayerHasBombs.Set(false)));
             s.Add(("starting items: bow off", () => TrackerModel.startingItemsAndExtras.PlayerHasBow.Set(false)));
             s.Add(("dungeon 1 triforce off", () => { if (TrackerModel.GetDungeon(0).PlayerHasTriforce()) TrackerModel.GetDungeon(0).ToggleTriforce(); }));
+            const string toSpot = "shuffle: the compass moved from level 5's box to a spot in one change";
+            s.Add((toSpot, () => { TrackerModel.GetDungeon(4).Boxes[0].Set(-1, NO); TrackerModel.shuffleSlotBoxes[7].AttemptToSetForLevel(TrackerModel.ITEMS.COMPASS, NO, 1); }));
+            expects[toSpot] = () => TrackerModel.GetDungeon(4).Boxes[0].CellCurrent() == -1 && TrackerModel.shuffleSlotBoxes[7].CellCurrent() == TrackerModel.ITEMS.COMPASS && TrackerModel.shuffleSlotBoxes[7].ShuffleLevel == 1
+                ? null : "the compass did not move from level 5's box to the spot with its level";
             s.Add(("notes changed", () => OverworldItemGridUI.notesTextBox.Text = "co-op test note from B"));
         }
         return s;
@@ -329,6 +339,13 @@ public static class CoopTest
         // 1. start a run (Progressive Items on, so tiers are covered)
         var progressive = win.GetVisualDescendants().OfType<CheckBox>().FirstOrDefault(c => label(c).StartsWith("Progressive"));
         if (progressive != null) progressive.IsChecked = true;
+        // (Maps/Compasses shuffled with Shuffle Type Anywhere on both sides, so the M/C/Tri spots and level tags are covered)
+        foreach (var name in new[] { "Maps/Compasses", "Anywhere" })
+        {
+            var cb = win.GetVisualDescendants().OfType<CheckBox>().FirstOrDefault(c => label(c) == name);
+            if (cb == null) { exit(2, $"no '{name}' checkbox on the start screen"); return; }
+            cb.IsChecked = true;
+        }
         var questButton = find(win, quest == 2 ? "2nd Quest" : "1st Quest");
         if (questButton == null) { exit(2, "no quest start button on the start screen"); return; }
         click(questButton);

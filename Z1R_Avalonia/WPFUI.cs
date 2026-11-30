@@ -1102,6 +1102,7 @@ public static class WPFUI
     // (port: WPF's blocking ShowDialog() → a nested dispatcher frame, as CustomMessageBox.ShowDialogBlocking)
     public static void showRaceModeNotice(Window owner)
     {
+        if (Platform.isBrowser) return;   // (the web build shows no separate windows and cannot run a nested dispatcher frame)
         var w = new Window { Title = "Race Mode", SizeToContent = SizeToContent.WidthAndHeight, CanResize = false, ShowInTaskbar = false, Background = Brushes.Black };
         if (ReferenceEquals(owner, null))
             w.WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -2035,8 +2036,22 @@ public static class WPFUI
                     var (ui, uj, orig) = ltc;
                     lastTileChange = null;
                     ea.Handled = true;
+                    var undone = TrackerModel.overworldMapMarks[ui, uj].Current();
                     if (TrackerModel.overworldMapMarks[ui, uj].AttemptToSet(orig))
+                    {
+                        // the cave being undone gives back what was taken there; either take any starts fresh
+                        // (the re-mark already gave back the original cave's items, but a take any keeps its 'done' data)
+                        if (undone != orig)
+                        {
+                            if (OverworldMapTileCustomization.isSwordCaveState(undone))
+                                OverworldMapTileCustomization.clearSwordCaveItemsForState(ui, uj, undone);
+                            foreach (var takeAnyCheck in new[] { undone, orig })
+                                if (takeAnyCheck == TrackerModel.MapSquareChoiceDomainHelper.TAKE_ANY)
+                                    TrackerModel.setOverworldMapExtraData(ui, uj, takeAnyCheck, 0);
+                            UIComponents.itemProgressChanged();
+                        }
                         OptionsMenu.triggerRequestRedrawOverworldEvent();
+                    }
                 }
             }
         }, RoutingStrategies.Tunnel);
@@ -3102,9 +3117,18 @@ public static class WPFUI
                                                 }
                                             }
                                         }
+                                        // a cave overwritten here gives back what was taken there
+                                        var prevCave = TrackerModel.overworldMapMarks[ti, tj].Current();
+                                        if (prevCave != state && OverworldMapTileCustomization.isSwordCaveState(prevCave))
+                                        {
+                                            OverworldMapTileCustomization.clearSwordCaveItemsForState(ti, tj, prevCave);
+                                            if (prevCave == TrackerModel.MapSquareChoiceDomainHelper.TAKE_ANY)
+                                                TrackerModel.setOverworldMapExtraData(ti, tj, prevCave, 0);
+                                        }
                                         TrackerModel.overworldMapMarks[ti, tj].Set(state);
                                         owUpdateFunctions[ti, tj](0, null);
                                     }
+                                    UIComponents.itemProgressChanged();
                                     TrackerModel.forceUpdate();
                                     redrawGridSpot();
                                 }
@@ -3413,7 +3437,7 @@ public static class WPFUI
                                 var hasDropper = TrackerModel.owBombDroppers[i, j];
                                 if (hasDropper)
                                     TrackerModel.owBombDroppers[i, j] = false;
-                                else if (TrackerModel.overworldMapCircles[i, j] != 0)
+                                else if (TrackerModel.overworldMapCircles[i, j] % 100 != 0)   // (hundreds only = a circle toggled off that remembers its color)
                                 {
                                     TrackerModel.overworldMapCircles[i, j] = 0;
                                     redrawOWCircle.Value(i, j);
@@ -3439,7 +3463,7 @@ public static class WPFUI
                     if (!popupIsActive)
                     {
                         var hasDropper = TrackerModel.owBombDroppers[i, j];
-                        if (TrackerModel.overworldMapMarks[i, j].Current() == TrackerModel.MapSquareChoiceDomainHelper.HINT_SHOP && TrackerModel.overworldMapCircles[i, j] == 0)
+                        if (TrackerModel.overworldMapMarks[i, j].Current() == TrackerModel.MapSquareChoiceDomainHelper.HINT_SHOP && TrackerModel.overworldMapCircles[i, j] % 100 == 0)
                         {
                             // a hint shop: scrolling cycles its background color (purple, red, green, orange)
                             var cur = OverworldMapTileCustomization.hintShopColorOf(i, j);
@@ -3448,16 +3472,17 @@ public static class WPFUI
                             OverworldMapTileCustomization.lastHintShopColor = OverworldMapTileCustomization.hintShopColors[Tuple.Create(i, j)];
                             redrawGridSpot();
                         }
-                        else if (TrackerModel.MarkBombDroppers && hasDropper && TrackerModel.overworldMapCircles[i, j] == 0)
+                        else if (TrackerModel.MarkBombDroppers && hasDropper && TrackerModel.overworldMapCircles[i, j] % 100 == 0)
                         {
                             // bomb dropper > (scroll) blue > pink > yellow > bomb dropper ...
                             TrackerModel.owBombDroppers[i, j] = false;
+                            TrackerModel.overworldMapCircles[i, j] = 0;   // drop a remembered color so the rotation starts at blue
                             TrackerModel.toggleOverworldMapCircle(i, j);   // starts at the first color
                             if (notch >= 0) TrackerModel.prevOverworldMapCircleColor(i, j);   // scrolling the other way enters the rotation at the last color
                             redrawOWCircle.Value(i, j);
                             redrawGridSpot();
                         }
-                        else if (TrackerModel.overworldMapCircles[i, j] != 0)   // if there's a circle, then it takes scrollwheel priority
+                        else if (TrackerModel.overworldMapCircles[i, j] % 100 != 0)   // if there's a circle, then it takes scrollwheel priority
                         {
                             var colorIndex = TrackerModel.overworldMapCircles[i, j] / 100;
                             var isLabeled = (TrackerModel.overworldMapCircles[i, j] % 100) > 1;   // a circle labeled with a letter/digit (hint) just cycles its colors; only unlabeled circles rotate through the bomb dropper icon
@@ -4691,6 +4716,11 @@ public static class WPFUI
                             // label the vanilla spots, so player knows the order
                             var tb = new TextBox { Text = ((char)(idx + (int)'1')).ToString(), FontSize = 12.0, FontWeight = FontWeight.Bold, Foreground = Brushes.White, Background = Brushes.Black,
                                                     IsReadOnly = true, IsHitTestVisible = false, BorderThickness = new Thickness(0.0) };
+                            if (displayIsCurrentlyMirrored)   // (re-flip the digit on a mirrored map, like the other mirrorOverworldFEs)
+                            {
+                                tb.RenderTransformOrigin = RelativePoint.Center;
+                                tb.RenderTransform = new ScaleTransform(-1.0, 1.0);
+                            }
                             recorderingCanvas.Children.Add(tb);
                             Canvas.SetLeft(tb, OMTW * (double)i + 2.0);
                             Canvas.SetBottom(tb, (double)(11 * 3 * (7 - j)) + 2.0);
@@ -6262,6 +6292,7 @@ public static class WPFUI
             // done
             if (data.Items.IntraHeartGuesses == null) RegisterRestoredIntraHearts(_ => true);   // (older save: work out which hearts were guesses)
             else RegisterSavedIntraHearts(data.Items.IntraHeartGuesses);
+            MainTrackerTriforcesAndItems.updateGhostBusters(true);   // (Hidden Dungeon Numbers: the bottom box swap waits until the saved box tiers are in)
             TrackerModel.currentlyIgnoringForceUpdatesDuringALoad = false;
             TrackerModel.forceUpdate();
             doUIUpdateEvent.Trigger();

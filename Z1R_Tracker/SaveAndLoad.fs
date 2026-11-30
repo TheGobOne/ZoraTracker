@@ -60,6 +60,8 @@ type Dungeon() =
 
 [<AllowNullLiteral>]
 type Items() =
+    let mutable level9TriforceCount = 8
+    let mutable level9TriforceCountRead = false
     member val HiddenDungeonNumbers = false with get,set
     member val SecondQuestDungeons = false with get,set
     member val WhiteSwordBox : Box = null with get,set
@@ -78,9 +80,16 @@ type Items() =
     member val ShopPrices : string = null with get,set   // "i,j,price;..." rupee prices noted for shop tiles (older saves do not have this)
     member val TakeAnyTaken : string = null with get,set   // "i,j,slot,candle01,kind;..." take any caves and what was taken there (older saves do not have this)
     member val TakeAnySlotGaveCandle : string = null with get,set   // "0100": per main screen take any heart slot, 1 when cycling it to the candle gave the blue candle (older saves do not have this: all 0)
-    member val Level9TriforceCount = 8 with get,set   // triforces the level 9 entry rule needs (older saves: 8)
+    // triforces the level 9 entry rule needs. Still 8 by default when sent (co-op relies on older senders' literal 8); a load uses it only when the file had it
+    member _this.Level9TriforceCount
+        with get() = level9TriforceCount
+        and set(v:int) =
+            level9TriforceCount <- v
+            level9TriforceCountRead <- true
+    member internal _this.Level9TriforceCountWasSet = level9TriforceCountRead
     member val Level9TriggerSwordTier = 1 with get,set   // progressive sword tier shown by a sword entry item (older saves: 1)
     member val Level9TriggerBox : Box = null with get,set   // the item that opens level 9 instead of triforces (older saves: null, none)
+    member val FourthSwordOn = -1 with get,set   // 1 = the 4th Sword option was on, 0 = off; -1 = older or ZORA-made save: guessed from the slot flags
     member val Level2StairBoxEnabled = false with get,set
     member val Level2StairBox : Box = null with get,set
     member val Level9FloorBoxEnabled = false with get,set
@@ -323,7 +332,8 @@ let ApplyLoadedItemExtras(items:Items) =
                     match System.Int32.TryParse(p.[0]), System.Int32.TryParse(p.[1]), System.Int32.TryParse(p.[2]) with
                     | (true, i), (true, j), (true, v) when i >= 0 && i <= 15 && j >= 0 && j <= 7 && v > 0 -> TrackerModel.setShopPrice(i, j, v)
                     | _ -> ()
-        TrackerModel.level9TriforceCount <- max 0 (min 8 items.Level9TriforceCount)
+        if items.Level9TriforceCountWasSet then   // (a file without it, such as a ZORA-made one, keeps a pasted count)
+            TrackerModel.level9TriforceCount <- max 0 (min 8 items.Level9TriforceCount)
         TrackerModel.level9TriggerSwordTier <- max 1 (min 4 items.Level9TriggerSwordTier)
         if not (isNull items.Level9TriggerBox) then
             items.Level9TriggerBox.TryApply(TrackerModel.level9TriggerBox) |> ignore   // (its Changed event redraws the level 9 entry picture and count)
@@ -366,7 +376,9 @@ let SaveItems(prefix) =
     lines.Add(sprintf """    }, "ShuffledWoodSwordTiles": "%s", "HintShopColors": "%s", "ProgressiveTileTiers": "%s", "ProgressiveBoxTiers": "%s", "DupLinks": "%s", "ShopPrices": "%s", "TakeAnyTaken": "%s", "TakeAnySlotGaveCandle": "%s", "CustomLevelName": "%s",""" shuffledTiles hintColors progressiveTiers boxTiers dupLinks shopPrices takeAnyTaken takeAnyCandle customName)
     lines.Add(sprintf """    "Level9TriforceCount": %d, "Level9TriggerSwordTier": %d, "Level9TriggerBox": {""" TrackerModel.level9TriforceCount TrackerModel.level9TriggerSwordTier)
     SaveBox("    ", TrackerModel.level9TriggerBox)
-    lines.Add(sprintf """    }, "Level2StairBoxEnabled": %b, "Level2StairBox": {""" TrackerModel.level2StairBoxEnabled)
+    // (WPF can have the 4th sword on with Progressive Items off: saved as off, so Avalonia does not turn Progressive Items on for it)
+    let fourthOn = TrackerModelOptions.FourthSwordEnabled && TrackerModel.ProgressiveItems
+    lines.Add(sprintf """    }, "FourthSwordOn": %d, "Level2StairBoxEnabled": %b, "Level2StairBox": {""" (if fourthOn then 1 else 0) TrackerModel.level2StairBoxEnabled)
     SaveBox("    ", TrackerModel.level2StairBox)
     lines.Add(sprintf """    }, "Level9FloorBoxEnabled": %b, "Dungeons": [""" TrackerModel.level9FloorBoxEnabled)
     for i = 0 to 8 do
@@ -560,9 +572,9 @@ let ApplyLoadedShuffleSpots(ow:Overworld) =
 /// Whether the 4th Sword start option was on in a loaded save: the level 2 staircase slot or the level 9 floor check is only enabled by it (older saves predate the option: true, and the load step then turns it off if Progressive Items is off)
 let FourthSwordWasOn(items:Items) =
     if isNull items.Level2StairBox then true else (items.Level2StairBoxEnabled || items.Level9FloorBoxEnabled)
-/// Whether a loaded save says the 4th sword was really on (an older save without the 4th Sword fields cannot say: false, so its Progressive Items setting is not overridden)
+/// Whether a loaded save says the 4th sword was really on: its FourthSwordOn, or a 4th Sword slot it has on (an older save without the 4th Sword fields cannot say: false, so its Progressive Items setting is not overridden)
 let FourthSwordSavedOn(items:Items) =
-    not (isNull items.Level2StairBox) && (items.Level2StairBoxEnabled || items.Level9FloorBoxEnabled)
+    items.FourthSwordOn = 1 || (not (isNull items.Level2StairBox) && (items.Level2StairBoxEnabled || items.Level9FloorBoxEnabled))
 
 /// The save file's own format number, separate from the app version: bump it only when the meaning of saved ids or fields changes (new fields alone do not need a bump).
 /// 0 = absent: ZTracker 1.x and ZORATracker saves written before this field existed; they use the same ids.

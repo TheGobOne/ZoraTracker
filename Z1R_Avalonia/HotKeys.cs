@@ -429,7 +429,7 @@ public static class HotKeys
                 lines.Add(pad(x, n) + " = ");
             lines.Add("");
         }
-        lines.Add("# GLOBAL - these hotkey bindings take effect anywhere, and cannot conflict with any other non-contextuals");
+        lines.Add("# GLOBAL - these hotkey bindings take effect anywhere, and cannot share a key with an Item, Overworld, OverworldMarker, Blocker or DungeonRoom entry");
         foreach (var x in GlobalHotkeyTargetsExtensions.All)
         {
             var s = x.AsHotKeyName();
@@ -760,7 +760,7 @@ public static class HotKeys
                 error("an 'OverworldMarker_...'");
             if (BlockerHotKeyProcessor.ContainsKey(k))
                 error("a 'Blocker_...'");
-            // don't bother with contextual hotkey conflicts, they're ok
+            // contextual and HintZone conflicts are allowed (checking HintZone now would reject existing HotKeys.txt files)
             if (DungeonRoomHotKeyProcessor.ContainsKey(k))
                 error("a 'DungeonRoom_...'");
         }

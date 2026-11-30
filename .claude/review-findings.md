@@ -1,6 +1,8 @@
 # ZORATracker review findings (open)
 
-Latest pass (2026-11-27): the unreleased 3.3.1 changes, v3.3..c375297, six read-only agents. Findings 131 and up and the 106, 107 and 111 rechecks come from it. "Confirmed" there means the lines were read again during the merge. Findings from this pass without that word were read only by an agent.
+Latest pass (2026-11-30): six read-only agents over the whole repo including the uncommitted changes. All six reports are merged as 152 to 189. "Confirmed" means the cited lines were read again during the merge; what happens at runtime was not tried unless an entry says so.
+
+Previous pass (2026-11-27): the unreleased 3.3.1 changes, v3.3..c375297, six read-only agents. Findings 131 and up and the 106, 107 and 111 rechecks come from it. "Confirmed" there means the lines were read again during the merge. Findings from this pass without that word were read only by an agent.
 
 Earlier pass scope: whole repo, with the changes in v3.2..90ddeba checked first. Pass of 2026-11-27, six read-only agents, not every older file section reread (see "Not reviewed"). Line numbers are from 90ddeba and have shifted in files fixed since. "Confirmed" means the lines were read a second time during the merge. "Not rechecked" means only the agent read that code. Nothing was run in the app. 103 and up are new. Co-op is open to all severities (rule lifted 2026-11-27).
 
@@ -10,39 +12,88 @@ None open.
 
 ## High (needs a partner, the web build or mixed settings)
 
-- [ ] 106: `Z1R_Avalonia/CoopSync.cs:1046-1092`, `:923-951`, `Z1R_Tracker/TrackerModel.fs:924-926`: Confirmed. A partner that cannot take a map or compass keeps its old value, resends it with a newer version, and our box is cleared with no notice. Happens with a 3.2 or 3.0.4 partner, a web partner, and between two current trackers when only one has Anywhere on (Shuffle Type is not synced). After 4 failures the two trackers stay different. The item menu changes in 3.3.1 make it easier to hit. About 60 minutes.
-- [ ] 107: `Z1R_Avalonia/CoopSync.cs:327-331`, `:1048-1049`, `:1071`: Confirmed. A 3.2 partner sends no level tag. If it wins the reconnect tie, or edits that box, our triforce box is untagged and the chosen level loses its credit. About 45 minutes.
+None open.
+
 
 ## Medium
 
-
+None open.
 
 ## Low and cleanup
 
-- [ ] 111: `Z1R_Avalonia/CoopSync.cs:611`, `:620-622`: partly right. A web partner ignores spot items, silently but harmlessly. Its map box half is part of 106. About 20 minutes.
+- [ ] 191: Equations' report, level 7. After a triforce goes in a stair slot, the slot (now the floor item box) shows a faint triangle that Equations read as the stair icon; they ask for an empty slot. Cause not found in code. Needs an on-screen reproduction (non-hidden, 1st Quest).
 
-- [ ] 127: `Z1R_Avalonia/CoopTest.cs`: no co-op test covers spots, slots, tagged boxes or a mismatched Shuffle Type. About 45 minutes.
-- [ ] 78: `Z1R_Avalonia/Popouts.cs:393`, `:442`, `:878` (the last has moved up by about 24 lines): low confidence, not run. On Mac or Linux the popout may drop behind the main window. Not changed: needs a Mac or Linux machine to see the behavior and test a fix.
-- [ ] 50: `Z1R_Avalonia/CoopSync.cs:850-853`: the "unversioned 8" filter also drops a real 8 from a 3.2 partner's save. Left open: both look the same on the wire.
+- [ ] 78: `Z1R_Avalonia/Popouts.cs:393`, `:442`, `:878` (the last has moved up by about 24 lines): low confidence, not run. On Mac or Linux the popout may drop behind the main window. Not changed: needs a Mac or Linux machine to see the behavior and test a fix. To close: on Mac or Linux, open the Shop or M/C/Tri popout, click the map, and report whether the popout stays in front.
 
 ## Before the next release
 
-- [ ] Check the shuffle popout on screen.
-- [ ] 147: version is bumped to 3.3.1 in the working tree (not committed). Commit and push before tagging `v3.3.1`. About 2 minutes.
-- [ ] 148: 3.3.1 notes drafted in `doc/release-notes-3.3.1.md`, waiting for review. About 5 minutes.
-- [ ] 149: Windows zip built (`dist/ZoraTracker-CrossPlatform-v3.3.1-win-x64.zip`, exe reads 3.3.1.0, not launched). Attach it when creating the release; the workflow builds only Mac and Linux. About 5 minutes.
+None open.
 
 ## Applied, needs a live check
+
+- 190 (2026-11-30, Equations' report, uncommitted): with both stair slots filled, the stair-room hotkey opened the bottom slot even when collected, and picking the other slot's item lost it. `DungeonUI.cs` now opens the bottom uncollected stair slot; the floor-item hotkey's last fallback prefers an uncollected floor slot. Release desktop build only; no self-test case, not run in the app. To check: arrows collected in level 8's bottom stair slot, ladder uncollected in the other, press the stair-room hotkey on a room; the ladder slot should open. WPF has the same stair-room code, unchanged.
+
+- 157 (2026-11-30, owner approved, uncommitted): `ShuffleCredits` counts tagged boxes in every mode, so a partner's tagged triforce lights its tagged level on a tracker not on Anywhere. `TrackerModel.fs` is shared with WPF. Release desktop build only; self-test case added, not run. Check live with one tracker on Anywhere and one not.
+
+Fixed 2026-11-30, uncommitted. Release desktop and web Debug builds have 0 errors. Self-test, app, browser, live co-op, CI and WPF not run. `TrackerModel.fs` and `SaveAndLoad.fs` are shared with WPF.
+
+Co-op (`CoopSync.cs`): check with a partner, one on Anywhere and one not.
+- 152, 153: an item allowed once is kept when its new home is a refused box or a spot this tracker cannot show. Multi-use items such as heart containers are not covered. Self-test cases added.
+- 154: a refused box now sends our value under the partner's version (not in hello snapshots), so they stop resending. Reads correctly for two trackers, unchecked for three. No test of the outgoing versions.
+- 127: `CoopTest.cs` has shuffle steps.
+- 155, 156: self-test shuffle guards repaired.
+
+4th sword, items and saves:
+- 158: saves record `FourthSwordOn`; a ZORA-made file takes the 4th sword and Progressive Items from its ZORA flags (Random keeps the slot guess); a very old save leaves 4th Sword off (owner's call). Check with a real ZORA 4th sword file.
+- 159, 160, 170: one sword or family item is counted once. A hand-ticked "acquired magical sword" still gives sword level 3. Check Item Progress with Progressive Items on. Older saves with a flag then a box still count one.
+- 161: a save without a level 9 triforce count keeps a pasted count.
+- 171: go time counts Hidden Dungeon Numbers starting triforce pieces.
+- 172: a Meat or Letter level 9 entry item counts the Item Progress flags.
+- 174: level 2's second box shows as a basement in 2nd quest (owner's call).
+- 169: `show_item_pickups` and `retry_only` added (flag version 24), `specZoraVersion` 2.0.3. All 51 fields match `test/flags/latest.json` in ZORA's 2.0.3 test build (upstream gh-pages `8aa0583`). 2.0.3 has no release tag yet, so recheck before a tracker release. The one renamed Z1R value (C03 value 6, Random to Tutorial) needs nothing: the tracker does not read C03. Release desktop build only; self-test cases added, not run.
+- 188: the "Copy bug report info" block now pastes like race info (`FlagPaste.parseRaceInfo`). The Paste Flags result calls it "Race info". Release desktop build only; self-test case added, not run.
+- 173: a tile that stops being a shop drops its price. Cancelling a cave accelerator that put a shop back loses the price.
+- 179: "remove inventory" also unticks map icons and all 18 starting item flags, including ones set as real starting items (owner approved map icons and the white sword).
+- 187, 189: paste splice is a tested helper; race info needs a "ZORA <version>" or "Seed:" line.
+
+UI:
+- 162: dropping moved rooms keeps a partner's edits made while they were carried.
+- 163: the Hidden Dungeon Numbers box swap keeps the level tag and progressive tier.
+- 164: a circle toggled off no longer blocks scrolling on that tile.
+- 165: Ctrl+Z gives back the cave heart or sword.
+- 166: closing the app keeps the Item Progress window open for next launch.
+- 176: an off-screen broadcast window position is ignored.
+- 177: a corrected door repair mark is announced again.
+- 180: placing vanilla any roads and the "Don't Care" buttons give cave items back.
+- 181: recorder numbers read correctly on a mirrored map.
+- 184: the shortcut icon path is fixed.
+- 168: web room drag redraws after the drag (not opened in a browser).
+- 182: web skips the Race Mode notice (not opened in a browser).
+- 183: web removes the right-click dungeon name box (not opened in a browser).
+- 178: the HotKeys.txt GLOBAL comment now matches the conflict check (comment only).
+
+Build and release:
+- 167: the Windows publish includes the co-op host. The host alone published for win-x64; no full app publish.
+- 185: version check job, not run on GitHub. 186: `dist/` ignored.
+
+Closed: 175 (owner keeps the hotkey toggle).
+
+Earlier:
+
+
+- 50 (2026-11-30, `CoopSync.sendsRealLevel9Count`, uncommitted): a level 9 count of 8 from a 3.2 or later partner without a version is now taken as real. 3.1 and WPF partners are treated as before. Only this side is fixed: a released 3.2 to 3.3.1 partner still drops our 8. Release desktop build only; self-test and live co-op not run.
+
+- 106 and 107 (2026-11-30, `CoopSync.keepOurShuffleItems`, uncommitted): a partner without spots (3.2 and older, web, Anywhere off) no longer clears our map or compass box or drops our triforce's level, and a tracker that cannot hold a map or compass empties that box and sends nothing back. The two trackers still differ on that box, with no on-screen notice, and such a partner's real edit of it is ignored. Release desktop build 0 errors; self-test and live co-op not run; web not rebuilt. Check live with a 3.2 partner and with one tracker on Anywhere and one not. Known limit, read only: a 3.2 partner counts our tagged triforce as its box's own level and may send that level as collected (`Program.cs`, DungeonTriforce case), which we would take. Released 3.3.1 and the live web build still have 106 and 107. The item-losing case (152) is fixed, see below.
 
 - GitHub issue 44 (Intra heart not inferred after a triforce goes in the basement): a 3-slot level now counts placed items even if uncollected (`WPFUI.cs`, `othersFilled`; owner's call). Desktop build 0 errors, self-test passed for all four quests on 2026-11-28. Not reproduced in the app. Committed in dcf8803, issue closed.
 
 Fixed findings are removed from the lists above. The Release desktop build has 0 errors. Fixed 2026-11-28, self-test passed for all four quests, web rebuilt and live at zoratracker.gg (committed in dcf8803):
-- 151: the issue 46 go-time branch now also requires no missing triforce from a located dungeon (`TrackerModel.fs:2078`). Build only, not run in the app, web not redeployed with it.
+- 151: the issue 46 go-time branch now also requires no missing triforce from a located dungeon (`TrackerModel.fs:2078`). Build only, not run in the app. Released in v3.3.1 and deployed to zoratracker.gg on 2026-11-28.
 - 150: the "except the pinned bottom row" tip shows only on the item box menu (`CustomComboBoxes.cs`, `layoutKey == "ItemBoxAnywhere"`).
 - 143: the self-test checks every tour label, not only stops with none found (`OptionsMenu.tourMissingLabels`). Renaming "Popout Windows" now fails.
 - 144: the self-test covers the level picker (9 levels, 8 for a triforce), dismiss, a second box refused, the pinned bottom row under a saved layout, and the triforce hotkey.
 - 145: the exe reads its version from `GlobalAssemblyInfo.fs` (`Z1R_Avalonia_Desktop.csproj`). The Release exe now shows 3.3.0.0.
-The web build was checked only in the local browser pane (start screen, a 1st Quest run, no console errors). The web Debug build passed before 4bccce6 and has not been rerun. The Avalonia self-test passed for quest types 0 to 3 on 2026-11-27 (after the item box change). Nothing else here has been run in the app.
+The web build was checked only in the local browser pane (start screen, a 1st Quest run, no console errors). The web Debug build passed on 2026-11-30 with the uncommitted changes (0 errors, 68 warnings). The Avalonia self-test passed for quest types 0 to 3 on 2026-11-27 (after the item box change). Nothing else here has been run in the app.
 
 Fixed 2026-11-27, build only (Release desktop, 0 errors), not run in the app:
 - 131: the Anywhere item grid saves its layout under its own key (`ItemBoxAnywhere`, `CustomComboBoxes.cs` layoutKey).
@@ -85,11 +136,17 @@ Accepted without an on-screen check on 2026-11-27: the item box level picker, th
 
 Closed: 137 (no tour stop for the M/C/Tri Shuffle popout, level picker or triforce hotkey; the owner decided it is an advanced setting that needs none). 100 (`Directory.Build.Props` casing has no visible effect beyond DLL metadata on Linux). 98 (Item Locations and Anywhere spots): decided no. 120 (Anywhere box scroll): decided intended, the box keeps "?" until a level is picked.
 
-Cleared 2026-11-27: the format 23 flag table recheck. Local `upstream/main` is `9d086e9` "ZORA 2.0.2" and the 49 ZORA fields and `specZoraVersion` match (agent check).
+Closed 2026-11-30: shuffle popout on-screen check (owner checked it, good).
+
+Closed 2026-11-30: 111 (a web partner has shuffle off, so it takes no spots and sends nothing back; its map box half was fixed with 106. Read in code; the self-test guard "co-op shuffle sync" covers it, not run yet).
+
+Cleared 2026-11-27: the format 23 flag table recheck. Local `upstream/main` is `9d086e9` "ZORA 2.0.2" and the 49 ZORA fields and `specZoraVersion` match (agent check). Out of date as of 2026-11-30, see 169.
 
 ## Not reviewed
 
-Latest pass: nothing run on screen, no self-test, no live co-op, no desktop build by the agents, web Release/AOT, Mac and Linux at runtime, the in-app update end to end, WPF, and files unchanged since v3.3 beyond callers of changed code. The web Debug build passed with 0 errors and 68 warnings, none on changed lines.
+2026-11-30 pass: nothing run on screen or in a browser, no self-test, no live co-op, WPF, web Release/AOT, Mac and Linux at runtime, parts of `WPFUI.cs` and `Graphics.cs`, `Z1R_Sync/SyncManager.cs` past the payload path, the SignalR hosts past the payload model, `Z1R_Avalonia_Sync`, and the nested folders under `Z1R_Tracker`. Paste Flags, unchecked: whether the web build raises `PastingFromClipboard` for Ctrl+V (if not, race info keeps only its first line), and the dialog closing before the clipboard read returns.
+
+2026-11-27 pass: nothing run on screen, no self-test, no live co-op, no desktop build by the agents, web Release/AOT, Mac and Linux at runtime, the in-app update end to end, WPF, and files unchanged since v3.3 beyond callers of changed code. The web Debug build passed with 0 errors and 68 warnings, none on changed lines.
 
 Earlier pass:
 

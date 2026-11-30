@@ -43,7 +43,7 @@ How well each one is tested:
 ## Quick start
 
 1. Open the tracker. You land on the start screen.
-2. Click **Paste Flags**, paste the Z1R and ZORA flag strings from the ZORA site (or a seed file name, or drop the seed file on the dialog), and click **Apply**.
+2. Click **Paste Flags**, paste the Z1R and ZORA flag strings from the ZORA site (or the site's "Copy race info" text, or a seed file name, or drop the seed file on the dialog), and click **Apply**.
 3. Click the overworld your seed uses: 1st Quest, 2nd Quest, Mixed - 1Q, Mixed - 2Q or Randomized Quest. The tracker starts.
 
 Stuck? Click **Guided Tour** on the start screen. The desktop app checks for new releases and tells you when one is available. The browser version updates on your next visit.
@@ -68,7 +68,7 @@ Stuck? Click **Guided Tour** on the start screen. The desktop app checks for new
 | Browser version | Runs at [zoratracker.gg](https://zoratracker.gg). Saves and settings stay in your browser. If you open it in two tabs, only one tab saves, and the other says so. |
 | Hosted co-op | Enter `https://coop.zoratracker.gg` in **Co-op client settings** to track with a partner. Desktop and browser trackers can play together. Each field has its own version, so the newest change wins. The desktop app also has **Co-op host settings** if you want to host. |
 | Archipelago Items | Turn on **Archipelago Items** (start screen or Options) to place the AP Item, an item that belongs to another world in a multiworld game. |
-| Paste Flags | Paste flag strings or a seed file name, or drop a seed file or a tracker save on the dialog, to fill both flag strings. Your ZORA flags are saved with the save file. |
+| Paste Flags | Paste flag strings, the site's "Copy race info" text or a seed file name, or drop a seed file or a tracker save on the dialog, to fill both flag strings. Your ZORA flags are saved with the save file. |
 | 4th Sword | In ZORA Extras. Turning on 4th Sword also turns on Progressive Items. Turning on Progressive Items does not turn on 4th Sword. |
 
 ## Start a co-op game

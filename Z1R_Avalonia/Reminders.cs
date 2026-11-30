@@ -407,7 +407,8 @@ public static class Reminders
                 }
                 whiteSwordTime.SetNow();
             }
-            // remind door repair spots
+            // remind door repair spots (an unmarked one lowers the count, so marking it again is announced again)
+            owPreviouslyAnnounceDoorRepairCount = Math.Min(owPreviouslyAnnounceDoorRepairCount, TrackerModel.mapSquareChoiceDomain.NumUses(TrackerModel.MapSquareChoiceDomainHelper.DOOR_REPAIR_CHARGE));
             if (TrackerModel.mapSquareChoiceDomain.NumUses(TrackerModel.MapSquareChoiceDomainHelper.DOOR_REPAIR_CHARGE) > owPreviouslyAnnounceDoorRepairCount)
             {
                 var n = TrackerModel.mapSquareChoiceDomain.NumUses(TrackerModel.MapSquareChoiceDomainHelper.DOOR_REPAIR_CHARGE);

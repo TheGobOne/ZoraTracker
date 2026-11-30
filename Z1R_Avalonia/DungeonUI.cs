@@ -321,12 +321,17 @@ public static class DungeonUI
         {
             case HotKeys.DungeonRoomHotKey.OfRoomType { Value: RoomType.ItemBasement }:
                 {
-                    // find the bottommost empty basement, if it exists, otherwise just choose bottommost non-ghostbustered box
+                    // find the bottommost empty basement, if it exists, then the bottommost uncollected basement, otherwise just choose bottommost non-ghostbustered box
                     var idxs = Enumerable.Reverse(validBoxIndices).ToList();
                     var r = -1;
                     foreach (var i in idxs)
                         if (r == -1 && boxAt(i).CurrentlyHasBasementStair && slotFree(i))
                             r = i;
+                    // (both stairs filled: the item being picked up is the uncollected one; opening a collected box overwrote its item)
+                    if (r == -1)
+                        foreach (var i in idxs)
+                            if (r == -1 && boxAt(i).CurrentlyHasBasementStair && !boxAt(i).PlayerHas().Equals(TrackerModel.PlayerHas.YES))
+                                r = i;
                     if (r == -1)
                         r = idxs[0];
                     // r is now the index of the box we want
@@ -386,7 +391,10 @@ public static class DungeonUI
                             && boxAt(idxs[emptyStair]).AttemptToSet(TrackerModel.ITEMS.TRIFORCE, TrackerModel.PlayerHas.NO))
                             r = extraIdx;
                         else
-                            r = idxs[0];
+                        {
+                            var open = idxs.FindIndex(i => !(boxAt(i).CurrentlyHasBasementStair) && !boxAt(i).PlayerHas().Equals(TrackerModel.PlayerHas.YES));
+                            r = idxs[Math.Max(0, open)];   // (an uncollected floor box before the topmost: a collected item would be overwritten)
+                        }
                     }
                     // r is now the index of the box we want
                     activateBox(r);
@@ -1437,17 +1445,24 @@ public static class DungeonUI
                     var data = new DataTransfer();
                     data.Add(DataTransferItem.CreateText(whichButtonStr));
                     var dragTask = DragDrop.DoDragDropAsync(ea, data, DragDropEffects.Link);
-                    if (!dragTask.IsCompleted)
+                    void afterDrop()
+                    {
+                        DungeonRoomState.isDoingDragPaintOffTheMap = false;
+                        redrawAllRooms();
+                        redrawAllDoors();
+                        rightwardCanvas.Children.Clear(); // remove the shown minimaps
+                    }
+                    if (dragTask.IsCompleted)
+                        afterDrop();
+                    else if (Platform.isBrowser)   // (web: no nested dispatcher frame, so the post-drop effects run when the drag ends)
+                        dragTask.ContinueWith(_ => Dispatcher.UIThread.Post(afterDrop));
+                    else
                     {
                         var frame = new DispatcherFrame();
                         dragTask.ContinueWith(_ => Dispatcher.UIThread.Post(() => frame.Continue = false));
                         Dispatcher.UIThread.PushFrame(frame);
+                        afterDrop();   // the frame waited for the drop, so post-drop effects run here
                     }
-                    // DoDragDrop is blocking, so we can do post-drop effects here
-                    DungeonRoomState.isDoingDragPaintOffTheMap = false;
-                    redrawAllRooms();
-                    redrawAllDoors();
-                    rightwardCanvas.Children.Clear(); // remove the shown minimaps
                 }
             });
             // some room stuff that doors need to know about
@@ -2136,12 +2151,13 @@ public static class DungeonUI
                     drawHeader();
                 });
             // right-click the header text to type a custom name (also settable on the start screen)
-            ToolTip.SetTip(dungeonHeaderCanvas, "Right-click to set a custom name");
+            // (web: no dialog window and no nested dispatcher frame, so the name is set on the start screen only)
+            if (!Platform.isBrowser) ToolTip.SetTip(dungeonHeaderCanvas, "Right-click to set a custom name");
             ToolTip.SetShowDelay(dungeonHeaderCanvas, 400);
             // (WPF MouseRightButtonDown: a press of the right button)
             dungeonHeaderCanvas.PointerPressed += (_, ea) =>
             {
-                if (ea.GetCurrentPoint(dungeonHeaderCanvas).Properties.PointerUpdateKind != PointerUpdateKind.RightButtonPressed) return;
+                if (Platform.isBrowser || ea.GetCurrentPoint(dungeonHeaderCanvas).Properties.PointerUpdateKind != PointerUpdateKind.RightButtonPressed) return;
                 ea.Handled = true;
                 // (WPF: Owner = Application.Current.MainWindow; here the window this header is in, which is the main window)
 #if BROWSER

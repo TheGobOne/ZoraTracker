@@ -818,7 +818,7 @@ type Box(stair:StairKind, owner, domain:ChoiceDomain) =
             | _ -> false
         else
             match stair with
-            | StairKind.LikeL2 -> false   // level 2's second item is a floor item (not a basement) in both quests
+            | StairKind.LikeL2 -> IsSecondQuestDungeons   // level 2's second item is a basement in 2nd quest (as with Hidden Dungeon Numbers)
             | StairKind.LikeL3 -> not(IsSecondQuestDungeons)
             | StairKind.Always -> true
             | StairKind.Never -> false
@@ -933,11 +933,11 @@ let ShuffleSlotLevel(row, slot) =
 // whether this level's triforce (slot 0), map (1) or compass (2) has been collected: in the window, or from a shop's marker icon
 let ShuffleCredits(slot, level) =
     ((slot <> 0 || level < 8) && mapCollectedCount.[shuffleMarker(slot, level)] > 0)
-    || (if ShuffleAnywhere then
-            let item = match slot with 0 -> ITEMS.TRIFORCE | 1 -> ITEMS.MAP | _ -> ITEMS.COMPASS
-            Box.Tagged |> Seq.exists (fun b -> b.CellCurrent() = item && b.PlayerHas() = PlayerHas.YES && b.ShuffleLevel = level)   // (a window spot or a level's own box)
-        else
-            [0..8] |> List.exists (fun row -> (slot <> 0 || row < 8) && shuffleSlotGot.[row*3+slot] && ShuffleSlotLevel(row,slot) = level))
+    // a tagged box (a window spot or a level's own box) counts in every mode: a partner on Anywhere can send one to a tracker that is not
+    || (let item = match slot with 0 -> ITEMS.TRIFORCE | 1 -> ITEMS.MAP | _ -> ITEMS.COMPASS
+        Box.Tagged |> Seq.exists (fun b -> b.CellCurrent() = item && b.PlayerHas() = PlayerHas.YES && b.ShuffleLevel = level))
+    || (not ShuffleAnywhere
+        && [0..8] |> List.exists (fun row -> (slot <> 0 || row < 8) && shuffleSlotGot.[row*3+slot] && ShuffleSlotLevel(row,slot) = level))
 let SetShuffleSlot(row, slot, got, level) =
     shuffleSlotGot.[row*3+slot] <- got
     shuffleSlotChosen.[row*3+slot] <- level
@@ -1215,17 +1215,24 @@ let progressiveTileTier = new System.Collections.Generic.Dictionary<int*int*int,
 let progressiveBoxTier = new System.Collections.Generic.Dictionary<Box, int>(HashIdentity.Reference)
 let mutable progressiveTierOverride = -1   // while set, drawing code asks for this tier instead of the current one
 let mutable swordCaveTakenFunc : unit -> bool = fun () -> false   // set by the UI: true when the sword was taken at a wood sword cave on the map
+// Progressive Items: how many swords the player has. The tier and the player summary both use this, so one sword is never counted twice
+let progressiveSwordCount() : int =
+    let inBoxes = try DungeonTrackerInstance.TheDungeonTrackerInstance.AllBoxes() |> Array.filter (fun b -> progressiveSwordBoxTier(b.CellCurrent()) > 0 && b.PlayerHas() = PlayerHas.YES) |> Array.length with _ -> 0
+    let onMap = [ ITEMS.PROGRESSIVESWORD; ITEMS.WOODSWORD; ITEMS.WHITESWORD; ITEMS.MAGICALSWORD; ITEMS.WHITESWORD4 ] |> List.sumBy (fun id -> mapCollectedCount.[id])   // (swords on the map, in shops too, act like progressive swords)
+    // 'acquired magical sword' counts when ticked by hand, not when a collected magical sword box ticked it (that box is already one sword)
+    let magsByHand =
+        playerProgressAndTakeAnyHearts.PlayerHasMagicalSword.Value() && not(IsWSMSReplacedByBU())
+        && not(try DungeonTrackerInstance.TheDungeonTrackerInstance.AllBoxes() |> Array.exists (fun b -> b.CellCurrent() = ITEMS.MAGICALSWORD && b.PlayerHas() = PlayerHas.YES) with _ -> false)
+    // the sword level the Item Progress / starting checkboxes give
+    let level =
+        if startingItemsAndExtras.PlayerHasSword4.Value() then 4 elif startingItemsAndExtras.PlayerHasMagicalSword.Value() || magsByHand then 3
+        elif startingItemsAndExtras.PlayerHasWhiteSword.Value() then 2 elif playerProgressAndTakeAnyHearts.PlayerHasWoodSword.Value() then 1 else 0
+    // (the sword taken at the wood sword cave is one more sword on top of any sword icons / boxes; the checkbox level can otherwise be the same sword as an icon, so it is a floor, not added)
+    max level (onMap + inBoxes + (if swordCaveTakenFunc() then 1 else 0))
 let progressiveSwordTier() : int =
     if not ProgressiveItems then 0
     elif progressiveTierOverride >= 1 then progressiveTierOverride
-    else
-        let inBoxes = try DungeonTrackerInstance.TheDungeonTrackerInstance.AllBoxes() |> Array.filter (fun b -> progressiveSwordBoxTier(b.CellCurrent()) > 0 && b.PlayerHas() = PlayerHas.YES) |> Array.length with _ -> 0
-        let onMap = [ ITEMS.PROGRESSIVESWORD; ITEMS.WOODSWORD; ITEMS.WHITESWORD; ITEMS.MAGICALSWORD; ITEMS.WHITESWORD4 ] |> List.sumBy (fun id -> mapCollectedCount.[id])   // (swords on the map, in shops too, act like progressive swords)
-        // the wood sword cave's 'Took Sword' (and starting swords) also count: the sword level the player has, when higher than what the icons and boxes account for
-        let level = if startingItemsAndExtras.PlayerHasMagicalSword.Value() then 3 elif startingItemsAndExtras.PlayerHasWhiteSword.Value() then 2 elif playerProgressAndTakeAnyHearts.PlayerHasWoodSword.Value() then 1 else 0
-        // (the sword taken at the wood sword cave is one more sword on top of any sword icons / boxes; the sword level from the checkboxes can otherwise be the same sword as an icon)
-        let total = if swordCaveTakenFunc() then onMap + inBoxes + 1 else max (onMap + inBoxes) level
-        min 4 (1 + total)
+    else min 4 (1 + progressiveSwordCount())
 // Progressive Items: families of items that upgrade each other. 1 = swords, 2 = rings, 3 = candles, 4 = arrows (0 = not part of one, or the option is off)
 let progressiveFamily(ident:int) : int =
     if not ProgressiveItems then 0
@@ -1243,20 +1250,29 @@ let progressiveFamilyIdent(family:int, tier:int) : int =
     | 4 -> (if tier >= 2 then ITEMS.SILVERARROW else ITEMS.WOODARROW)
     | 5 -> (if tier >= 2 then ITEMS.MAGICBOOMERANG else ITEMS.BOOMERANG)
     | _ -> ITEMS.PROGRESSIVESWORD
+// how many of a ring / candle / arrow / boomerang family (2 to 5) the player has, 2 at most. The tier and the player summary both use this.
+// A flag (Item Progress, the item grid) plus one collected item is two only when that item was recorded at tier 2, which means the flag came first;
+// a flag ticked by the item's own box or map icon link is the same item
+let progressiveFamilyCount(family:int) : int =
+    let ids, propLevel =
+        match family with
+        | 2 -> [ITEMS.BLUERING; ITEMS.REDRING], (if startingItemsAndExtras.PlayerHasRedRing.Value() then 2 elif playerProgressAndTakeAnyHearts.PlayerHasBlueRing.Value() then 1 else 0)
+        | 3 -> [ITEMS.BLUECANDLE; ITEMS.REDCANDLE], (if startingItemsAndExtras.PlayerHasRedCandle.Value() then 2 elif playerProgressAndTakeAnyHearts.PlayerHasBlueCandle.Value() then 1 else 0)
+        | 5 -> [ITEMS.BOOMERANG; ITEMS.MAGICBOOMERANG], (if startingItemsAndExtras.PlayerHasMagicBoomerang.Value() then 2 elif startingItemsAndExtras.PlayerHasBoomerang.Value() then 1 else 0)
+        | _ -> [ITEMS.WOODARROW; ITEMS.SILVERARROW], (if startingItemsAndExtras.PlayerHasSilverArrow.Value() then 2 elif playerProgressAndTakeAnyHearts.PlayerHasWoodArrow.Value() then 1 else 0)
+    let collectedBoxes = try DungeonTrackerInstance.TheDungeonTrackerInstance.AllBoxes() |> Array.filter (fun b -> List.contains (b.CellCurrent()) ids && b.PlayerHas() = PlayerHas.YES) with _ -> [||]
+    let n = (ids |> List.sumBy (fun id -> mapCollectedCount.[id])) + collectedBoxes.Length
+    let secondAfterFlag =
+        propLevel = 1 &&
+            (collectedBoxes |> Array.exists (fun b -> match progressiveBoxTier.TryGetValue(b) with | true, t -> t >= 2 | _ -> false)
+             || progressiveTileTier |> Seq.exists (fun kv -> let (_,_,item) = kv.Key in kv.Value >= 2 && List.contains item ids && mapCollectedCount.[item] > 0))
+    min 2 (max (max n propLevel) (if secondAfterFlag then 2 else 0))
 // the current tier of a family: 1 + how many of its items have been collected (on the map or in item boxes), 2 at most for rings / candles / arrows
 let progressiveFamilyTier(family:int) : int =
     if not ProgressiveItems || family <= 0 then 0
     elif family = 1 then progressiveSwordTier()
     elif progressiveTierOverride >= 1 then min 2 progressiveTierOverride
-    else
-        let ids, propLevel =
-            match family with
-            | 2 -> [ITEMS.BLUERING; ITEMS.REDRING], (if startingItemsAndExtras.PlayerHasRedRing.Value() then 2 elif playerProgressAndTakeAnyHearts.PlayerHasBlueRing.Value() then 1 else 0)
-            | 3 -> [ITEMS.BLUECANDLE; ITEMS.REDCANDLE], (if startingItemsAndExtras.PlayerHasRedCandle.Value() then 2 elif playerProgressAndTakeAnyHearts.PlayerHasBlueCandle.Value() then 1 else 0)
-            | 5 -> [ITEMS.BOOMERANG; ITEMS.MAGICBOOMERANG], (if startingItemsAndExtras.PlayerHasMagicBoomerang.Value() then 2 elif startingItemsAndExtras.PlayerHasBoomerang.Value() then 1 else 0)
-            | _ -> [ITEMS.WOODARROW; ITEMS.SILVERARROW], (if startingItemsAndExtras.PlayerHasSilverArrow.Value() then 2 elif playerProgressAndTakeAnyHearts.PlayerHasWoodArrow.Value() then 1 else 0)
-        let n = (ids |> List.sumBy (fun id -> mapCollectedCount.[id])) + (try DungeonTrackerInstance.TheDungeonTrackerInstance.AllBoxes() |> Array.filter (fun b -> List.contains (b.CellCurrent()) ids && b.PlayerHas() = PlayerHas.YES) |> Array.length with _ -> 0)
-        min 2 (1 + max n propLevel)
+    else min 2 (1 + progressiveFamilyCount family)
 // items that the option disables in the pickers: the plain swords (use the progressive sword) and the second tier of rings, candles and arrows
 let progressiveDisabledIdent(ident:int) : bool =
     // the progressive sword icon only exists with Progressive Items on (a save made with it off can still hold one: it does nothing, so it is greyed out)
@@ -1364,18 +1380,20 @@ let recomputePlayerStateSummary() =
     // items checked off as collected on the overworld map
     let mapHas(id) = mapCollectedCount.[id] > 0
     if ProgressiveItems then
-        // swords (of any kind) collected on the map each count as one more progressive sword
-        progressiveSwords <- progressiveSwords + mapCollectedCount.[ITEMS.WOODSWORD] + mapCollectedCount.[ITEMS.WHITESWORD] + mapCollectedCount.[ITEMS.MAGICALSWORD] + mapCollectedCount.[ITEMS.WHITESWORD4]
+        // the same count as the progressive sword tier: icons, boxes and the checkboxes' sword level, one sword never counted twice
+        let n = progressiveSwordCount()
+        swordLevel <- min 3 n
+        if n >= 4 && TrackerModelOptions.FourthSwordEnabled then haveSword4 <- true   // the 4th sword is only reachable if that option is on
     else
         if mapHas ITEMS.WOODSWORD then swordLevel <- max swordLevel 1
         if mapHas ITEMS.WHITESWORD || mapHas ITEMS.WHITESWORD4 then swordLevel <- max swordLevel 2
         if mapHas ITEMS.WHITESWORD4 then haveSword4 <- true
         if mapHas ITEMS.MAGICALSWORD then swordLevel <- 3
-    progressiveSwords <- progressiveSwords + mapCollectedCount.[ITEMS.PROGRESSIVESWORD]
-    for _ in 1 .. progressiveSwords do   // each one is the next sword up: wood > white > magical > 4th sword (the max)
-        if not haveSword4 then
-            if swordLevel >= 3 then (if TrackerModelOptions.FourthSwordEnabled then haveSword4 <- true)   // the 4th sword is only reachable if that option is on
-            else swordLevel <- swordLevel + 1
+        progressiveSwords <- progressiveSwords + mapCollectedCount.[ITEMS.PROGRESSIVESWORD]
+        for _ in 1 .. progressiveSwords do   // each one is the next sword up: wood > white > magical > 4th sword (the max)
+            if not haveSword4 then
+                if swordLevel >= 3 then (if TrackerModelOptions.FourthSwordEnabled then haveSword4 <- true)
+                else swordLevel <- swordLevel + 1
     if mapHas ITEMS.BLUECANDLE then candleLevel <- max candleLevel 1
     if mapHas ITEMS.REDCANDLE then candleLevel <- 2
     if mapHas ITEMS.BLUERING then ringLevel <- max ringLevel 1
@@ -1383,15 +1401,11 @@ let recomputePlayerStateSummary() =
     if mapHas ITEMS.WOODARROW then arrowLevel <- max arrowLevel 1
     if mapHas ITEMS.SILVERARROW then arrowLevel <- 2
     if ProgressiveItems then
-        // rings, candles and arrows: the second one collected of a kind (blue or red) is the upgrade
-        let famCount (ids:int list) =
-            (ids |> List.sumBy (fun id -> mapCollectedCount.[id]))
-            + (DungeonTrackerInstance.TheDungeonTrackerInstance.AllBoxes() |> Array.filter (fun b -> List.contains (b.CellCurrent()) ids && b.PlayerHas() = PlayerHas.YES) |> Array.length)
-        let lvl n = if n >= 2 then 2 elif n >= 1 then 1 else 0
-        candleLevel <- max candleLevel (lvl (famCount [ITEMS.BLUECANDLE; ITEMS.REDCANDLE]))
-        ringLevel <- max ringLevel (lvl (famCount [ITEMS.BLUERING; ITEMS.REDRING]))
-        arrowLevel <- max arrowLevel (lvl (famCount [ITEMS.WOODARROW; ITEMS.SILVERARROW]))
-        boomerangLevel <- max boomerangLevel (lvl (famCount [ITEMS.BOOMERANG; ITEMS.MAGICBOOMERANG]))
+        // rings, candles and arrows: the second one collected of a kind (blue or red) is the upgrade (counted as the tier counts them)
+        ringLevel <- max ringLevel (progressiveFamilyCount 2)
+        candleLevel <- max candleLevel (progressiveFamilyCount 3)
+        arrowLevel <- max arrowLevel (progressiveFamilyCount 4)
+        boomerangLevel <- max boomerangLevel (progressiveFamilyCount 5)
     if mapHas ITEMS.BOOMERANG then boomerangLevel <- max boomerangLevel 1
     if mapHas ITEMS.MAGICBOOMERANG then boomerangLevel <- 2
     if mapHas ITEMS.BOW then haveBow <- true
@@ -1530,10 +1544,24 @@ let private refreshAnyRoadBypass() =
                                             for j = 0 to 7 do
                                                 let m = overworldMapMarks.[i,j].Current()
                                                 if m >= MapSquareChoiceDomainHelper.WARP_1 && m <= MapSquareChoiceDomainHelper.WARP_4 then yield i,j ]
+// Per-shop price notes: 0 = not set, positive value = rupee price the user recorded for that shop
+let overworldShopPrices = Array2D.create 16 8 0
+let getShopPrice(i,j) = overworldShopPrices.[i,j]
+let setShopPrice(i,j,v:int) =
+    overworldShopPrices.[i,j] <- v
+    mapLastChangedTime.SetNow()
+// set by the UI: true when a mark change is the user's own (not a load or a co-op apply, which bring their own prices). False: prices are never cleared here
+let mutable shopPriceClearAllowed : unit -> bool = fun () -> false
 let private makeOverworldMapMarks() =
     overworldMapMarks <- Array2D.init 16 8 (fun _ _ -> new Cell(mapSquareChoiceDomain))
     // refreshed as each mark changes (subscribed first), so nothing reads a stale set before the next map recompute
     overworldMapMarks |> Array2D.iter (fun c -> c.Changed.Add(fun _ -> refreshAnyRoadBypass()))
+    // a tile cleared or re-marked as something other than a shop drops its shop price (one shop re-marked as another keeps it)
+    overworldMapMarks |> Array2D.iteri (fun i j c -> c.Changed.Add(fun _ ->
+        let m = c.Current()
+        let stillShop = MapSquareChoiceDomainHelper.IsItem(m) || m = MapSquareChoiceDomainHelper.POTION_SHOP || shopLabelOf(owSwordIcons.[i,j]) <> 0
+        if overworldShopPrices.[i,j] <> 0 && not stillShop && shopPriceClearAllowed() then
+            setShopPrice(i, j, 0)))
 // a wood sword cave tile that is changed to something else (cleared, re-marked...) gives back the 'shuffled' item that was found there
 let pruneShuffledWoodSwordTiles() =
     for (i,j) in Seq.toArray shuffledWoodSwordTiles do
@@ -1544,12 +1572,6 @@ let pruneShuffledWoodSwordTiles() =
 let mutable private suppressShuffledWoodSwordPrune = false   // true while reinitializeOverworld puts the marks back; it prunes once at the end
 mapSquareChangedStable.Publish.Add(fun (_,key) -> if key = MapSquareChoiceDomainHelper.SWORD1 && not suppressShuffledWoodSwordPrune then pruneShuffledWoodSwordTiles())
 let private overworldMapExtraData = Array2D.init 16 8 (fun _ _ -> Array.zeroCreate (MapSquareChoiceDomainHelper.DARK_X+1))
-// Per-shop price notes: 0 = not set, positive value = rupee price the user recorded for that shop
-let overworldShopPrices = Array2D.create 16 8 0
-let getShopPrice(i,j) = overworldShopPrices.[i,j]
-let setShopPrice(i,j,v:int) =
-    overworldShopPrices.[i,j] <- v
-    mapLastChangedTime.SetNow()
 // extra data key-value store, used by
 //  - 3-item shops to store the second and third items; key for all shops is SHOP
 //    encoding: ed = item2_1based + 9 * item3_1based  (0=none, 1-8=item)
@@ -1601,8 +1623,11 @@ let mapStateSummaryLastComputedTime = new LastChangedTime()
 let level9CustomTriggerItem() = (let c = level9TriggerBox.CellCurrent() in if c = ITEMS.TRIFORCE then -1 else c)   // picking the triforce item means the default rule
 let level9TriggerCollected() =
     let it = level9CustomTriggerItem()
+    // (a progressive sword entry item needs that many swords: any one P sword in a box or on the map must not satisfy it)
+    if it = ITEMS.PROGRESSIVESWORD && ProgressiveItems then progressiveSwordCount() >= level9TriggerSwordTier else
     it <> -1 &&
-        (DungeonTrackerInstance.TheDungeonTrackerInstance.AllBoxes() |> Array.exists (fun b -> b.CellCurrent() = it && b.PlayerHas() = PlayerHas.YES)
+        ((it = ITEMS.MEAT && startingItemsAndExtras.PlayerHasMeat.Value()) || (it = ITEMS.LETTER && (startingItemsAndExtras.PlayerHasLetter.Value() || havePotionLetter.Value))   // the Item Progress meat and letter
+         || DungeonTrackerInstance.TheDungeonTrackerInstance.AllBoxes() |> Array.exists (fun b -> b.CellCurrent() = it && b.PlayerHas() = PlayerHas.YES)
          || (let sm = playerComputedStateSummary
              (it = ITEMS.REDRING && sm.RingLevel >= 2) || (it = ITEMS.BLUERING && sm.RingLevel >= 1)   // owned per the item progress (however it was marked)
              || (it = ITEMS.REDCANDLE && sm.CandleLevel >= 2) || (it = ITEMS.BLUECANDLE && sm.CandleLevel >= 1)
@@ -1611,22 +1636,24 @@ let level9TriggerCollected() =
              || (it = ITEMS.POWERBRACELET && sm.HavePowerBracelet) || (it = ITEMS.KEY && sm.HaveAnyKey) || (it = ITEMS.WAND && sm.HaveWand)
              || (it = ITEMS.BOOKSHIELD && sm.HaveBookOrShield) || (it = ITEMS.BOOMERANG && sm.BoomerangLevel >= 1) || (it = ITEMS.MAGICBOOMERANG && sm.BoomerangLevel >= 2)
              || (it = ITEMS.WHITESWORD && sm.SwordLevel >= 2) || (it = ITEMS.MAGICALSWORD && sm.SwordLevel >= 3)
-             || (it = ITEMS.WOODSWORD && sm.SwordLevel >= 1) || (it = ITEMS.PROGRESSIVESWORD && progressiveSwordTier() > level9TriggerSwordTier) || (it = ITEMS.WHITESWORD4 && (sm.SwordLevel >= 4 || playerHasSword4.Value = 1)))
+             || (it = ITEMS.WOODSWORD && sm.SwordLevel >= 1) || (it = ITEMS.WHITESWORD4 && (sm.SwordLevel >= 4 || playerHasSword4.Value = 1)))
          || (it >= 0 && it < mapCollectedCount.Length && mapCollectedCount.[it] > 0)   // checked off on the overworld map
          || [ladderBox; sword2Box; sword3Box; letterBox] |> List.exists (fun b -> b.CellCurrent() = it && b.PlayerHas() = PlayerHas.YES))
-// whether the level 9 entry rule is met: the picked entry item is collected, or enough triforces (HDN starting pieces count)
+// the triforces the level 9 entry rule counts (HDN starting pieces count; go time uses the same count)
+let level9TriforcesHeld() =
+    let labeled = GetTriforceHaves() |> Array.filter id |> Array.length
+    // (HDN: a dungeon with its triforce but no 1-8 label yet still counts)
+    let unlabeled =
+        if IsHiddenDungeonNumbers() then
+            [| for i = 0 to 7 do
+                let d = GetDungeon(i)
+                if d.PlayerHasTriforce() && not (d.LabelChar >= '1' && d.LabelChar <= '8') then yield i |] |> Array.length
+        else 0
+    min 8 (labeled + unlabeled)
+// whether the level 9 entry rule is met: the picked entry item is collected, or enough triforces
 let level9EntryRuleMet() =
     if level9CustomTriggerItem() <> -1 then level9TriggerCollected()
-    else
-        let labeled = GetTriforceHaves() |> Array.filter id |> Array.length
-        // (HDN: a dungeon with its triforce but no 1-8 label yet still counts)
-        let unlabeled =
-            if IsHiddenDungeonNumbers() then
-                [| for i = 0 to 7 do
-                    let d = GetDungeon(i)
-                    if d.PlayerHasTriforce() && not (d.LabelChar >= '1' && d.LabelChar <= '8') then yield i |] |> Array.length
-            else 0
-        min 8 (labeled + unlabeled) >= level9TriforceCount
+    else level9TriforcesHeld() >= level9TriforceCount
 let recomputeMapStateSummary() =
     let dungeonLocations = Array.create 9 NOTFOUND
     let anyRoadLocations = Array.create 4 NOTFOUND
@@ -2053,7 +2080,9 @@ type TriforceAndGoSummary() =
                 elif i <> 8 then // L9 has no triforce
                     missingTriforceFromLocatedDungeonCount <- missingTriforceFromLocatedDungeonCount + 1
         // fewer than 8 triforces needed: that many dungeons may be skipped (unlocated ones first, but never level 9)
-        let spare = 8 - level9TriforceCount
+        // (HDN starting triforce pieces are held without their dungeon: each one is one more dungeon that may be skipped)
+        let startingPieces = if customTrigger then 0 else max 0 (level9TriforcesHeld() - ([0..7] |> List.filter (fun i -> GetDungeon(i).PlayerHasTriforce()) |> List.length))
+        let spare = 8 - level9TriforceCount + startingPieces
         let level9Unlocated = not(GetDungeon(8).PlayerHasTriforce()) && not(GetDungeon(8).HasBeenLocated())
         let skipDungeons = min spare (missingDungeonCount - (if level9Unlocated then 1 else 0))
         missingDungeonCount <- missingDungeonCount - skipDungeons

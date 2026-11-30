@@ -52,7 +52,8 @@ public static class MainTrackerTriforcesAndItems
     }
     public static Canvas makeGhostBuster() => makeGhostBusterImpl(Brushes.Gray, false);
     public static readonly Canvas[] mainTrackerGhostbusters = Enumerable.Range(0, 8).Select(_ => makeGhostBuster()).ToArray();
-    public static void updateGhostBusters()
+    // (a save being loaded is swapped once at its end, after the saved box tiers are restored: loadFinished = true)
+    public static void updateGhostBusters(bool loadFinished = false)
     {
         if (TrackerModel.IsHiddenDungeonNumbers.Invoke(null))
         {
@@ -64,16 +65,25 @@ public static class MainTrackerTriforcesAndItems
                 {
                     mainTrackerGhostbusters[i].Opacity = 1.0;
                     var boxes = TrackerModel.GetDungeon(i).Boxes;
-                    if (boxes[1].PlayerHas().Equals(TrackerModel.PlayerHas.NO) && boxes[1].CellCurrent() == -1 &&            // middle box empty
+                    if ((loadFinished || !Timeline.isCurrentlyLoadingASave) &&
+                        boxes[1].PlayerHas().Equals(TrackerModel.PlayerHas.NO) && boxes[1].CellCurrent() == -1 &&            // middle box empty
                         (!boxes[2].PlayerHas().Equals(TrackerModel.PlayerHas.NO) || boxes[2].CellCurrent() != -1))      // bottom box non-empty
                     {
-                        // swap the two on behalf of the player
+                        // swap the two on behalf of the player (the item keeps its level tag and progressive tier)
                         var v = boxes[2].CellCurrent();
                         var ph = boxes[2].PlayerHas();
+                        var level = boxes[2].ShuffleLevel;
+                        var hadTier = TrackerModel.progressiveBoxTier.TryGetValue(boxes[2], out var tier);
                         if (!(boxes[2].AttemptToSet(-1, TrackerModel.PlayerHas.NO)))
                             throw new Exception("impossible");
-                        if (!(boxes[1].AttemptToSet(v, ph)))
+                        if (!(boxes[1].AttemptToSetForLevel(v, ph, level)))
                             throw new Exception("impossible");
+                        if (hadTier)
+                        {
+                            TrackerModel.progressiveBoxTier.Remove(boxes[2]);
+                            TrackerModel.progressiveBoxTier[boxes[1]] = tier;
+                            TrackerModel.progressiveTierChanged.Trigger(null);
+                        }
                     }
                 }
                 else
@@ -380,6 +390,7 @@ public static class MainTrackerTriforcesAndItems
     // a popout window that mirrors the Item Progress bar (a live picture of the bar; set 'itemProgressSource' to the bar's canvas)
     public static Control itemProgressSource = null;
     public static Window itemProgressWindow = null;
+    public static bool itemProgressMenuClosing = false;   // (as itemLocationsMenuClosing)
     public static void openItemProgressWindowImpl(bool userClick)
     {
         var m = System.Text.RegularExpressions.Regex.Match(TrackerModelOptions.ItemProgressWindow_DisplayedLT, itemLocationsRegex);
@@ -441,12 +452,19 @@ public static class MainTrackerTriforcesAndItems
             var mainWin = ShowRunCustom.mainWindow();
             EventHandler onMainClosed = (_, _) => { mainClosing = true; try { w.Close(); } catch { } };   // (stays 'open' in the settings, so it reappears next time)
             mainWin.Closed += onMainClosed;
+            // (only a close the user asked for clears the 'open' setting, as Item Locations does)
+            var userClosed = false;
+#if !BROWSER
+            w.Closing += (_, e) => userClosed = itemProgressMenuClosing || (!e.IsProgrammatic && e.CloseReason == WindowCloseReason.WindowClosing);
+#else
+            userClosed = true;
+#endif
             w.Closed += (_, _) =>
             {
                 mainWin.Closed -= onMainClosed;   // (removed with this window: each reopening used to add another one)
                 itemProgressWindow = null;
                 saveTimer.Stop();
-                if (!mainClosing) save(false);   // the user closed it themselves: don't reopen it next time
+                if (!mainClosing && userClosed) save(false);   // the user closed it themselves: don't reopen it next time
             };
             itemProgressWindow = w;
             w.Show();
@@ -1092,7 +1110,7 @@ public static class MainTrackerTriforcesAndItems
                         }
                         entry("Current Equipment", () => Popouts.isPopoutOpen(Popouts.PopoutKind.InventoryAndHeartsPopout), () => Popouts.openPopout(Popouts.PopoutKind.InventoryAndHeartsPopout), () => Popouts.closePopout(Popouts.PopoutKind.InventoryAndHeartsPopout));
                         entry("Item Locations", () => itemLocationsWindow != null, () => openItemLocationsWindow(), () => { if (itemLocationsWindow != null) { itemLocationsMenuClosing = true; try { itemLocationsWindow.Close(); } finally { itemLocationsMenuClosing = false; } } });
-                        entry("Item Progress", () => itemProgressWindow != null, () => openItemProgressWindow(), () => { if (itemProgressWindow != null) itemProgressWindow.Close(); });
+                        entry("Item Progress", () => itemProgressWindow != null, () => openItemProgressWindow(), () => { if (itemProgressWindow != null) { itemProgressMenuClosing = true; try { itemProgressWindow.Close(); } finally { itemProgressMenuClosing = false; } } });
                         if (!Platform.isBrowser && Popouts.shuffleIsOn)
                             entry("M/C/Tri Shuffle", () => Popouts.isPopoutOpen(Popouts.PopoutKind.ShuffleItemsPopout), () => Popouts.openPopout(Popouts.PopoutKind.ShuffleItemsPopout), () => Popouts.closePopout(Popouts.PopoutKind.ShuffleItemsPopout));
                         if (!Platform.isBrowser)   // (the web build shows no separate windows)

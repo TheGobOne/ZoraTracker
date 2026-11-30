@@ -67,9 +67,11 @@ public static class FlagPaste
         l.Add(("triforce_shuffle", 3, 23));
         l.Add(("map_compass_shuffle", 3, 23));
         l.Add(("bomb_upgrades_in_pool", 2, 23));
+        l.Add(("show_item_pickups", 3, 24));
+        l.Add(("retry_only", 2, 24));
         return l;
     }
-    private const int zoraCurrentVersion = 23;   // (zora-flags.json 'current_version'; the tracker only needs these fields' radixes to read past them)
+    private const int zoraCurrentVersion = 24;   // (zora-flags.json 'current_version'; the tracker only needs these fields' radixes to read past them)
 
     private static BigInteger? parseBase63(string s)   // (null for None)
     {
@@ -164,7 +166,7 @@ public static class FlagPaste
     public sealed record FileNameParts(string Version, string Z1R, string Zora, string Seed, bool Music, string Extension);
 
     // the ZORA release this tracker's flag tables are from (a seed from a newer one still reads, with a warning)
-    public const string specZoraVersion = "2.0.2";
+    public const string specZoraVersion = "2.0.3";
 
     private static readonly System.Text.RegularExpressions.Regex fileNameRegex = new System.Text.RegularExpressions.Regex(
         @"^zora-([.0-9A-Z_a-z-]+?)-([0-9A-Z_a-z]+)-((?:[1-9][0-9]*\.[0-9A-Z_a-z]+)?)-([0-9]+)(-music)?(\.nes|\.spoiler\.txt|\.tracker\.json)?$");
@@ -184,6 +186,33 @@ public static class FlagPaste
         var m = fileNameRegex.Match(s);
         if (!m.Success) return null;
         return new FileNameParts(m.Groups[1].Value, m.Groups[2].Value, m.Groups[3].Value, m.Groups[4].Value, m.Groups[5].Success, m.Groups[6].Value);
+    }
+
+    // the ZORA site's "Copy race info" block, or its "Copy bug report info" block (which says "Z1R flags:"). Null without a "Flags:" line, and without a
+    // "ZORA <version>" or "Seed:" line beside it (a lone "Flags:" line is not race info). Race info leaves the "ZORA flags:" line out when every ZORA flag
+    // is at its default, so a missing one reads as empty, as in a file name; the bug report writes "(none)".
+    // (Seed code, Race ROM and Spoiler log have no setting in the tracker.)
+    public static FileNameParts parseRaceInfo(string s)
+    {
+        string find(string pattern) => System.Text.RegularExpressions.Regex.Match(s ?? "", @"^[ \t]*" + pattern,
+            System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.IgnoreCase).Groups[1].Value;
+        var z1r = find(@"(?:Z1R )?Flags:[ \t]*(\S+)");
+        var version = find(@"ZORA v?([0-9][.0-9]*)");
+        var seed = find(@"Seed:[ \t]*(\S+)");
+        if (z1r == "" || (version == "" && seed == "")) return null;
+        var zora = find(@"ZORA flags:[ \t]*(\S+)");
+        return new FileNameParts(version, z1r, zora == "(none)" ? "" : zora, seed, false, "");
+    }
+
+    // a paste into a one-line flag box: the first line of the trimmed clipboard text replaces the selection, or goes in at the caret when nothing is
+    // selected (selStart == selEnd). Every position is clamped to the old text first; null text counts as empty. Returns the new text and the caret after the paste.
+    public static (string text, int caret) splicePaste(string old, string clip, int selStart, int selEnd, int caret)
+    {
+        old ??= "";
+        var line = (clip ?? "").Trim().Split('\r', '\n')[0];
+        int clamp(int v) => Math.Clamp(v, 0, old.Length);
+        var (from, to) = selStart == selEnd ? (clamp(caret), clamp(caret)) : (clamp(Math.Min(selStart, selEnd)), clamp(Math.Max(selStart, selEnd)));
+        return (old.Substring(0, from) + line + old.Substring(to), from + line.Length);
     }
 
     // null when the ZORA release in a file name is not newer than the tracker's tables; otherwise a warning to show

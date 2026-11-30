@@ -6,6 +6,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
@@ -168,7 +169,14 @@ public static class Broadcast
             // (a minimized-window position saved by an older version is ignored, so the window does not open off the screen)
             if (matches.Success && !(double.Parse(matches.Groups[1].Value, CultureInfo.InvariantCulture) < ShowRunCustom.MINIMIZED_THRESHOLD)
                                 && !(double.Parse(matches.Groups[2].Value, CultureInfo.InvariantCulture) < ShowRunCustom.MINIMIZED_THRESHOLD))
+            {
+                var defaultPos = broadcastWindow.Position;
                 ShowRunCustom.setLeftTop(broadcastWindow, double.Parse(matches.Groups[1].Value, CultureInfo.InvariantCulture), double.Parse(matches.Groups[2].Value, CultureInfo.InvariantCulture));
+                // (a saved spot on a screen that is no longer there is not used)
+                var screens = broadcastWindow.Screens?.All;
+                if (screens != null && screens.Count > 0 && !screens.Any(scr => scr.Bounds.Contains(broadcastWindow.Position)))
+                    broadcastWindow.Position = defaultPos;
+            }
 
             broadcastWindow.Loaded += (_, _) => updateTopBar();
             broadcastWindow.PositionChanged += (_, _) =>

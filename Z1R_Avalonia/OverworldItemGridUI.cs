@@ -1050,6 +1050,12 @@ public static class OverworldItemGridUI
                             }
                             // clear mags/shop items and the take-any heart boxes
                             TrackerModel.playerProgressAndTakeAnyHearts.ResetAll();
+                            // and the item flags that Item Progress and the item grid tick (white sword, red ring, bow, ...). The HDN starting triforce pieces and the heart count stay
+                            var si = TrackerModel.startingItemsAndExtras;
+                            foreach (var p in new[] { si.PlayerHasWhiteSword, si.PlayerHasMagicalSword, si.PlayerHasSword4, si.PlayerHasSilverArrow, si.PlayerHasBow, si.PlayerHasWand,
+                                                      si.PlayerHasRedCandle, si.PlayerHasBoomerang, si.PlayerHasMagicBoomerang, si.PlayerHasRedRing, si.PlayerHasPowerBracelet,
+                                                      si.PlayerHasLadder, si.PlayerHasRaft, si.PlayerHasRecorder, si.PlayerHasAnyKey, si.PlayerHasBook, si.PlayerHasMeat, si.PlayerHasLetter })
+                                p.Set(false);
                             // forget which take-any caves were taken, or the take-any click ignores them after the reset
                             OverworldMapTileCustomization.takeAnyTaken.Clear();
                             Array.Clear(OverworldMapTileCustomization.takeAnySlotGaveCandle, 0, 4);
@@ -1067,19 +1073,19 @@ public static class OverworldItemGridUI
                             {
                                 for (var j = 0; j <= 7; j++)
                                 {
-                                    // shop triforce / map / compass markers go back to not collected, or their levels stay lit
+                                    // every item collected on a map icon goes back to not collected (shop triforce / map / compass markers too, or their levels stay lit).
+                                    // setDecorIcons also forgets the icon's progressive tier and timeline stamp, as an un-check by hand does
                                     var icons = TrackerModel.owSwordIcons[i, j];
-                                    if (TrackerModel.decorEntriesOf(icons).Any(e => e.Item2 && TrackerModel.isShuffleMarker(e.Item1)))
+                                    if (TrackerModel.decorEntriesOf(icons).Any(e => e.Item2))
                                     {
-                                        var entries = TrackerModel.decorEntriesOf(icons).Select(e => Tuple.Create(e.Item1, e.Item2 && !TrackerModel.isShuffleMarker(e.Item1)));
-                                        TrackerModel.owSwordIcons[i, j] = TrackerModel.withShopLabel(TrackerModel.decorEntriesPack(Microsoft.FSharp.Collections.ListModule.OfSeq(entries)), TrackerModel.shopLabelOf(icons));
-                                        WPFUI.rebuildMapCollected();
+                                        var entries = TrackerModel.decorEntriesOf(icons).Select(e => Tuple.Create(e.Item1, false));
+                                        WPFUI.setDecorIcons(i, j, TrackerModel.withShopLabel(TrackerModel.decorEntriesPack(Microsoft.FSharp.Collections.ListModule.OfSeq(entries)), TrackerModel.shopLabelOf(icons)));
                                         WPFUI.redrawOwTileHook(i, j);
                                     }
                                     var cur = TrackerModel.overworldMapMarks[i, j].Current();
-                                    if (cur == TrackerModel.MapSquareChoiceDomainHelper.THE_LETTER)
+                                    if (cur == TrackerModel.MapSquareChoiceDomainHelper.THE_LETTER || cur == TrackerModel.MapSquareChoiceDomainHelper.SWORD2 || cur == TrackerModel.MapSquareChoiceDomainHelper.SWORD3)
                                     {
-                                        // for the letter cave, extra data equal to the letter means 'took the letter': back to not taken (a cave holding a shuffled item keeps it)
+                                        // for the letter and white / magical sword caves, extra data equal to the state means 'taken': back to not taken (a cave holding a shuffled item keeps it)
                                         if (TrackerModel.getOverworldMapExtraData(i, j, cur) == cur)
                                             TrackerModel.setOverworldMapExtraData(i, j, cur, 0);
                                     }
@@ -1310,8 +1316,8 @@ public static class OverworldItemGridUI
             TrackerModel.ProgressiveItems = true;
             ApplyProgressiveItemCaps();
         }
-        // (older saves predate the 4th Sword option: unrestricted, but the 4th sword never appears with Progressive Items off)
-        TrackerModelOptions.FourthSwordEnabled = SaveAndLoad.FourthSwordWasOn(items) && TrackerModel.ProgressiveItems;
+        // (the saved option, or for an older save its slots; a save older than the slots leaves it off. Never on with Progressive Items off)
+        TrackerModelOptions.FourthSwordEnabled = SaveAndLoad.FourthSwordSavedOn(items) && TrackerModel.ProgressiveItems;
         ResetFourthSwordRunState();   // (this run's 4th Sword memory starts from the loaded save)
         return ok;
     }
@@ -1463,6 +1469,19 @@ public static class OverworldItemGridUI
                     var nowMixed = TrackerModel.owInstance.Quest.AsInt() is var q && (q == 2 || q == 3);   // follows the current template, which can be switched from this menu
                     if (nowMixed)
                     {
+                        // a cave overwritten here gives back what was taken there (as Place Vanilla Any Roads does)
+                        void markDontCare(int x, int y)
+                        {
+                            var cell = TrackerModel.overworldMapMarks[x, y];
+                            var prev = cell.Current();
+                            if (prev != TrackerModel.MapSquareChoiceDomainHelper.DARK_X && OverworldMapTileCustomization.isSwordCaveState(prev))
+                            {
+                                OverworldMapTileCustomization.clearSwordCaveItemsForState(x, y, prev);
+                                if (prev == TrackerModel.MapSquareChoiceDomainHelper.TAKE_ANY)
+                                    TrackerModel.setOverworldMapExtraData(x, y, prev, 0);
+                            }
+                            cell.AttemptToSet(TrackerModel.MapSquareChoiceDomainHelper.DARK_X);
+                        }
                         var erase1ok = !(thereAreMarks(OverworldData.owMapSquaresFirstQuestOnly));
                         var erase2ok = !(thereAreMarks(OverworldData.owMapSquaresSecondQuestOnly));
                         IBrush color1 = !(erase1ok) ? Brushes.Red : Brushes.Yellow;
@@ -1477,12 +1496,11 @@ public static class OverworldItemGridUI
                                 for (var y = 0; y <= 7; y++)
                                 {
                                     if (OverworldData.owMapSquaresFirstQuestOnly[y][x] == 'X')
-                                    {
-                                        var cell = TrackerModel.overworldMapMarks[x, y];
-                                        cell.AttemptToSet(TrackerModel.MapSquareChoiceDomainHelper.DARK_X);
-                                    }
+                                        markDontCare(x, y);
                                 }
                             }
+                            UIComponents.itemProgressChanged();
+                            TrackerModel.forceUpdate();
                             OptionsMenu.triggerRequestRedrawOverworldEvent();
                             wh.Set();
                         };
@@ -1499,12 +1517,11 @@ public static class OverworldItemGridUI
                                 for (var y = 0; y <= 7; y++)
                                 {
                                     if (OverworldData.owMapSquaresSecondQuestOnly[y][x] == 'X')
-                                    {
-                                        var cell = TrackerModel.overworldMapMarks[x, y];
-                                        cell.AttemptToSet(TrackerModel.MapSquareChoiceDomainHelper.DARK_X);
-                                    }
+                                        markDontCare(x, y);
                                 }
                             }
+                            UIComponents.itemProgressChanged();
+                            TrackerModel.forceUpdate();
                             OptionsMenu.triggerRequestRedrawOverworldEvent();
                             wh.Set();
                         };
