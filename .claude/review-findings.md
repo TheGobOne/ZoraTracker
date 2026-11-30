@@ -21,7 +21,7 @@ None open.
 
 ## Low and cleanup
 
-- [ ] 191: Equations' report, level 7. After a triforce goes in a stair slot, the slot (now the floor item box) shows a faint triangle that Equations read as the stair icon; they ask for an empty slot. Cause not found in code. Needs an on-screen reproduction (non-hidden, 1st Quest).
+- [x] 191: Equations' report, level 7. After a triforce goes in a stair slot, the side panel's floor item box showed a faint triangle (the covered Triforce Piece showing through). Fixed in `Z1R_Avalonia/DungeonUI.cs` (`refreshTriforceHeaderOrSlot`): the covered item view is hidden under the floor box. Confirmed in a repro: the slot is now empty. Not yet checked: the main tracker column, and a real run of the app.
 
 - [ ] 78: `Z1R_Avalonia/Popouts.cs:393`, `:442`, `:878` (the last has moved up by about 24 lines): low confidence, not run. On Mac or Linux the popout may drop behind the main window. Not changed: needs a Mac or Linux machine to see the behavior and test a fix. To close: on Mac or Linux, open the Shop or M/C/Tri popout, click the map, and report whether the popout stays in front.
 

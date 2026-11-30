@@ -573,6 +573,7 @@ public static class DungeonUI
         // item boxes
         var d = TrackerModel.GetDungeon(dungeonIndex);
         var slotCells = new List<Canvas>();
+        var slotViews = new List<Canvas>();   // (each slot's item view, so the one under the floor item box can be hidden)
         (Canvas, Action<int, CustomComboBoxes.GridClickDismissalWarpReturn>)[] make_boxViewsAndActivations()
         {
             var r = new List<(Canvas, Action<int, CustomComboBoxes.GridClickDismissalWarpReturn>)>();
@@ -581,6 +582,7 @@ public static class DungeonUI
                 var c = new Canvas { Width = 30.0, Height = 30.0 };
                 slotCells.Add(c);
                 var (view, activate) = Views.MakeBoxItem(cm, box);
+                slotViews.Add(view);
                 AddCursorBehaviorTo(view, !(object.ReferenceEquals(box, d.Boxes[d.Boxes.Length - 1])), true);
                 canvasAdd(c, view, 0.0, 0.0);
                 sp.Children.Add(c);
@@ -597,6 +599,7 @@ public static class DungeonUI
         // mirror the main tracker: when a Triforce Piece is placed in a dungeon basement slot, the numbered triforce stays in the header with a staircase icon behind it and that slot becomes the extra floor item box
         (Canvas, Action<int, CustomComboBoxes.GridClickDismissalWarpReturn>)? extraFloorViewAndActivate = dungeonIndex < 8 ? Views.MakeBoxItem(cm, d.ExtraFloorBox) : null;
         Canvas level2StairCell = null;   // (level 2's extra staircase slot, once it has been made below)
+        Canvas level2StairView = null;   // (its item view, hidden while the floor item box sits over it)
         Action refreshTriforceHeaderOrSlotOuter = null;
         if (dungeonIndex < 8)
         {
@@ -607,6 +610,8 @@ public static class DungeonUI
                 headerCell.Children.Clear();
                 foreach (var sc in slotCells) sc.Children.Remove(extraFloorView);
                 level2StairCell?.Children.Remove(extraFloorView);
+                foreach (var v in slotViews) v.Opacity = 1.0;   // (undo any hiding from the last refresh)
+                if (level2StairView != null) level2StairView.Opacity = 1.0;
                 var k = Array.FindIndex(d.Boxes, b => b.IsOwnTriforce);
                 Canvas host = null;   // (the slot that shows the floor item box; only a basement slot does)
                 if (k >= 0) { if (k < 3 && k < slotCells.Count && d.Boxes[k].CurrentlyHasBasementStair) host = slotCells[k]; }
@@ -614,6 +619,9 @@ public static class DungeonUI
                 if (host != null)
                 {
                     headerCell.Children.Add(stairBackdrop);
+                    // (the panel is drawn translucent, so the covered item would show through the floor item box: hide it under the box)
+                    if (host == level2StairCell) level2StairView.Opacity = 0.0;
+                    else slotViews[k].Opacity = 0.0;
                     host.Children.Add(extraFloorView);
                     dungeonView.Background = Brushes.Transparent;   // (transparent, so the staircase icon behind it shows; transparent still takes clicks)
                 }
@@ -653,6 +661,7 @@ public static class DungeonUI
             var c = new Canvas { Width = 30.0, Height = 30.0 };
             var (l2view, l2activate) = Views.MakeBoxItem(cm, TrackerModel.level2StairBox);
             canvasAdd(c, l2view, 0.0, 0.0);
+            level2StairView = l2view;
             sp.Children.Add(c);
             boxViewsAndActivations = regularBoxViewsAndActivations.Append((l2view, l2activate)).ToArray();
             if (extraFloorViewAndActivate.HasValue) { level2StairCell = c; refreshTriforceHeaderOrSlotOuter(); }   // (the Triforce Piece may already be in this slot)
