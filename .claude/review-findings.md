@@ -31,6 +31,8 @@ None open.
 
 ## Applied, needs a live check
 
+Avalonia self-test (`selftest.ps1 -Port`, quests 0 to 3) passed on 2026-11-30 after the pushed commits (157, 169, 188, 190, 191). Items below still need a live check unless marked otherwise.
+
 - 190 (2026-11-30, Equations' report, uncommitted): with both stair slots filled, the stair-room hotkey opened the bottom slot even when collected, and picking the other slot's item lost it. `DungeonUI.cs` now opens the bottom uncollected stair slot; the floor-item hotkey's last fallback prefers an uncollected floor slot. Release desktop build only; no self-test case, not run in the app. To check: arrows collected in level 8's bottom stair slot, ladder uncollected in the other, press the stair-room hotkey on a room; the ladder slot should open. WPF has the same stair-room code, unchanged.
 
 - 157 (2026-11-30, owner approved, uncommitted): `ShuffleCredits` counts tagged boxes in every mode, so a partner's tagged triforce lights its tagged level on a tracker not on Anywhere. `TrackerModel.fs` is shared with WPF. Release desktop build only; self-test case added, not run. Check live with one tracker on Anywhere and one not.
@@ -50,7 +52,7 @@ Co-op (`CoopSync.cs`): check with a partner, one on Anywhere and one not.
 - 171: go time counts Hidden Dungeon Numbers starting triforce pieces.
 - 172: a Meat or Letter level 9 entry item counts the Item Progress flags.
 - 174: level 2's second box shows as a basement in 2nd quest (owner's call).
-- 169: `show_item_pickups` and `retry_only` added (flag version 24), `specZoraVersion` 2.0.3. All 51 fields match `test/flags/latest.json` in ZORA's 2.0.3 test build (upstream gh-pages `8aa0583`). 2.0.3 has no release tag yet, so recheck before a tracker release. The one renamed Z1R value (C03 value 6, Random to Tutorial) needs nothing: the tracker does not read C03. Release desktop build only; self-test cases added, not run.
+- 169: `show_item_pickups` and `retry_only` added (flag version 24), `specZoraVersion` 2.0.3. All 51 fields match `test/flags/latest.json` in ZORA's 2.0.3 test build (upstream gh-pages `8aa0583`). 2.0.3 has no release tag yet, so recheck before a tracker release. The one renamed Z1R value (C03 value 6, Random to Tutorial) needs nothing: the tracker does not read C03. Release desktop build only; self-test cases added, not run. Rechecked 2026-11-30 for 3.3.2: gh-pages still at 8aa0583.
 - 188: the "Copy bug report info" block now pastes like race info (`FlagPaste.parseRaceInfo`). The Paste Flags result calls it "Race info". Release desktop build only; self-test case added, not run.
 - 173: a tile that stops being a shop drops its price. Cancelling a cave accelerator that put a shop back loses the price.
 - 179: "remove inventory" also unticks map icons and all 18 starting item flags, including ones set as real starting items (owner approved map icons and the white sword).
@@ -73,7 +75,7 @@ UI:
 - 178: the HotKeys.txt GLOBAL comment now matches the conflict check (comment only).
 
 Build and release:
-- 167: the Windows publish includes the co-op host. The host alone published for win-x64; no full app publish.
+- 167: the Windows publish includes the co-op host. Fixed again 2026-11-30: the host went to a wrong folder (trailing backslash in PublishDir); a full win-x64 publish now puts Z1R_SignalRHost.exe beside the app. Host not started from the published copy.
 - 185: version check job, not run on GitHub. 186: `dist/` ignored.
 
 Closed: 175 (owner keeps the hotkey toggle).

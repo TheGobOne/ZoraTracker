@@ -30,6 +30,6 @@
        (Z1R_SignalRHost.exe on Windows, Z1R_SignalRHost elsewhere; the names Dungeon.startLocalSignalRHost looks for). -->
   <Target Name="PublishCoopHost" AfterTargets="Publish"
           Condition="'$(RuntimeIdentifier)' != ''">
-    <Exec Command="dotnet publish &quot;$(MSBuildThisFileDirectory)..\Z1R_SignalRHost_Net10\Z1R_SignalRHost_Net10.csproj&quot; -c $(Configuration) -r $(RuntimeIdentifier) --self-contained -p:PublishSingleFile=true -o &quot;$(PublishDir)&quot; -v q -nologo" />
+    <Exec Command="dotnet publish &quot;$(MSBuildThisFileDirectory)..\Z1R_SignalRHost_Net10\Z1R_SignalRHost_Net10.csproj&quot; -c $(Configuration) -r $(RuntimeIdentifier) --self-contained -p:PublishSingleFile=true -o &quot;$(PublishDir).&quot; -v q -nologo" />   <!-- (the dot: a trailing backslash would escape the closing quote) -->
   </Target>
 </Project>
