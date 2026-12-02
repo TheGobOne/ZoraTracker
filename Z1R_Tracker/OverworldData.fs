@@ -301,7 +301,8 @@ let ladderBlockTilesAllQuests = set [ (15,5) ]   // F16 (the coast item) is alwa
 let extraPBBlockTiles = set [ for x in 0..3 do for y in 0..1 -> (x,y) ]
 let extraRaftBlockTiles = set [ (4,3); (4,4); (14,0); (15,0); (14,1); (15,1) ]
 // tiles behind the same ZORA Extra block (the two raft areas are separate): an any road marked inside a group gets the player past that block
-let anyRoadBypassGroups = [ extraPBBlockTiles; set [ (4,3); (4,4) ]; set [ (14,0); (15,0); (14,1); (15,1) ]; deadWoodsTiles; lostHillsTiles ]
+// (E6 is the same island as D5/E5, so an any road there opens it too, but only while Extra Raft Blocks puts D5/E5 behind the raft: see NeedsRaft)
+let anyRoadBypassGroups = [ extraPBBlockTiles; set [ (4,3); (4,4); (5,4) ]; set [ (14,0); (15,0); (14,1); (15,1) ]; deadWoodsTiles; lostHillsTiles ]
 let mutable AnyRoadBypassedTiles : Set<int*int> = Set.empty   // derived from the map marks, so it is not saved
 let updateAnyRoadBypass(anyRoads: seq<int*int>) =
     AnyRoadBypassedTiles <- set [ for g in anyRoadBypassGroups do
@@ -369,7 +370,7 @@ type OverworldInstance(quest) =
         | OWQuest.BLANK ->        false
     // is the item needed to get at this tile? (Raftable / PowerBraceletable less the extra blocks an any road gets past)
     member this.NeedsRaft(x,y) =
-        this.Raftable(x,y) && not(AnyRoadBypassedTiles.Contains((x,y)))
+        this.Raftable(x,y) && not(AnyRoadBypassedTiles.Contains((x,y)) && (ExtraRaftBlocks || (x,y) <> (5,4)))
     member this.NeedsPowerBracelet(x,y) =
         this.PowerBraceletableBase(x,y) || (this.PowerBraceletable(x,y) && not(AnyRoadBypassedTiles.Contains((x,y))))
     member this.GravePushable(x,y) =
