@@ -681,7 +681,8 @@ public static class WPFUI
             decorToggleRefusedByLegacy = true;
             return before;
         }
-        if (TrackerModel.shopLabelOf(before) == 5 && !cur.IsEmpty && !(cur.Contains(ident)))
+        if (shopLbl == 5 && cur.Contains(ident)) return TrackerModel.withShopLabel(-1, 5);   // (one slot: items that repeat elsewhere still toggle off here)
+        if (TrackerModel.shopLabelOf(before) == 5 && !cur.IsEmpty)
             return TrackerModel.decorIconsToggle(TrackerModel.withShopLabel(-1, 5), ident);
         else return TrackerModel.decorIconsToggle(before, ident);
     }

@@ -1487,7 +1487,7 @@ let decorIconsToggle(packed:int, ident:int) : int =
     let cur = decorEntriesOf packed
     // a potion marker draws as two icons (blue and red), so a potion tile holds just one more marker icon, which goes in the middle between them
     let limit = MaxDecorIcons   // (the blue potion marker is just a vanity icon like any other: no special limit)
-    if ident = ITEMS.HEARTCONTAINER then   // heart containers can repeat on a tile (e.g. a cave with several), each copy checked off separately
+    if ident = ITEMS.HEARTCONTAINER || ITEMS.isApItem ident then   // heart containers and AP Items can repeat on a tile (e.g. a shop selling several), each copy checked off separately
         if cur.Length < limit then decorEntriesPack (cur @ [(ident,false)]) else packed
     elif cur |> List.exists (fun (x,_) -> x = ident) then cur |> List.filter (fun (x,_) -> x <> ident) |> decorEntriesPack
     elif cur.Length < limit then decorEntriesPack (cur @ [(ident,false)])
