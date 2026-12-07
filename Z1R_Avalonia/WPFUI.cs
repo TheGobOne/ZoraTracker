@@ -1508,7 +1508,7 @@ public static class WPFUI
                                 {
                                     autoHearts.Remove(b);   // (the player changed it)
                                     // the guessed heart sat where a triforce piece has now been placed, so the dungeon's heart is on the floor: the extra floor box
-                                    if (b.IsOwnTriforce && i < 8 && extra.CellCurrent() == -1)
+                                    if (b.IsTriforceHere && i < 8 && extra.CellCurrent() == -1)
                                         if (extra.AttemptToSet(TrackerModel.ITEMS.HEARTCONTAINER, TrackerModel.PlayerHas.NO)) autoExtraHearts.Add(i);
                                 }
                                 else if (!(othersFilled(slots, b)))
@@ -4172,7 +4172,7 @@ public static class WPFUI
                                     if (TrackerModel.GetDungeon(d).LabelChar == labels[k]) { dungeonIndex = d; break; }
                             }
                             else dungeonIndex = (int)labels[k] - (int)'1';
-                            if (dungeonIndex is int d2 && !Views.triforceBlocked[d2] && !TrackerModel.GetDungeon(d2).HasShuffleTriforceCredit) TrackerModel.GetDungeon(d2).ToggleTriforce();
+                            if (dungeonIndex is int d2 && !Views.triforceBlocked[d2] && !Views.TryToggleHostedPiece(d2) && !TrackerModel.GetDungeon(d2).HasShuffleTriforceCredit) TrackerModel.GetDungeon(d2).ToggleTriforce();
                         }
                     };
                 }

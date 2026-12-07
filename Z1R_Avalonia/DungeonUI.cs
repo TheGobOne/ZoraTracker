@@ -365,7 +365,7 @@ public static class DungeonUI
                 break;
 
             case HotKeys.DungeonRoomHotKey.OfFloorDropDetail { Value: FloorDropDetail.Triforce }:
-                if (!dungeon.HasShuffleTriforceCredit)   // (a triforce lit by shuffle credit is not toggled: the toggle is invisible)
+                if (!Views.TryToggleHostedPiece(dungeonIndex) && !dungeon.HasShuffleTriforceCredit)   // (a triforce lit by shuffle credit is not toggled: the toggle is invisible)
                     dungeon.ToggleTriforce();
                 break;
             case HotKeys.DungeonRoomHotKey.OfFloorDropDetail { Value: FloorDropDetail.OtherKeyItem }:
@@ -612,10 +612,10 @@ public static class DungeonUI
                 level2StairCell?.Children.Remove(extraFloorView);
                 foreach (var v in slotViews) v.Opacity = 1.0;   // (undo any hiding from the last refresh)
                 if (level2StairView != null) level2StairView.Opacity = 1.0;
-                var k = Array.FindIndex(d.Boxes, b => b.IsOwnTriforce);
+                var k = Array.FindIndex(d.Boxes, b => b.IsTriforceHere);
                 Canvas host = null;   // (the slot that shows the floor item box; only a basement slot does)
                 if (k >= 0) { if (k < 3 && k < slotCells.Count && d.Boxes[k].CurrentlyHasBasementStair) host = slotCells[k]; }
-                else if (level2StairCell != null && TrackerModel.level2StairBox.IsOwnTriforce) host = level2StairCell;
+                else if (level2StairCell != null && TrackerModel.level2StairBox.IsTriforceHere) host = level2StairCell;
                 if (host != null)
                 {
                     headerCell.Children.Add(stairBackdrop);
@@ -650,7 +650,7 @@ public static class DungeonUI
             dungeonView.AddHandler(InputElement.PointerPressedEvent, new EventHandler<PointerPressedEventArgs>((_, ea) =>
             {
                 if (ea.GetCurrentPoint(dungeonView).Properties.PointerUpdateKind != PointerUpdateKind.RightButtonPressed || CustomComboBoxes.GlobalFlag.popupIsActive) return;
-                if (Views.TryRightClickTriforcePlacement(dungeonIndex)) ea.Handled = true;
+                if (Views.TryRightClickTriforcePlacement(cm, dungeonIndex)) ea.Handled = true;
             }), RoutingStrategies.Tunnel);
         }
         // the optional extra staircase item slot of level 2, as on the main tracker

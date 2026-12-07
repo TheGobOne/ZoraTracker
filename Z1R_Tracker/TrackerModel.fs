@@ -792,6 +792,8 @@ type Box(stair:StairKind, owner, domain:ChoiceDomain) =
         if wasTagged || shuffleLevel >= 0 then shuffleSlotsChanged.Trigger()
     // a triforce piece counted as this dungeon's own (a level-tagged one counts for the tagged level instead)
     member _this.IsOwnTriforce = cell.Current() = ITEMS.TRIFORCE && shuffleLevel < 0
+    // a triforce piece that physically sits in this slot (Between Levels: a basement piece keeps the level it is for)
+    member this.IsTriforceHere = this.IsOwnTriforce || (ShuffleBetweenLevels && cell.Current() = ITEMS.TRIFORCE)
     member _this.LockedItem with get() = lockedItem and set(v:int) = lockedItem <- v
     member _this.PlayerHas() = playerHas           // note that the state (cell = -1, playerHas = SKIPPED) is used to mean 'white-highlighted box' in the UI
     member this.IsEmptyRedBox = this.PlayerHas() = PlayerHas.NO && this.CellCurrent() = -1
@@ -1107,7 +1109,7 @@ and Dungeon(id,numBoxes) =
             else
                 boxes
     member _this.ExtraFloorBox = extraFloorBox
-    member this.TriforceIsInItemSlot = this.Boxes |> Array.exists (fun b -> b.IsOwnTriforce) || (id=1 && level2StairBoxEnabled && level2StairBox.IsOwnTriforce)
+    member this.TriforceIsInItemSlot = this.Boxes |> Array.exists (fun b -> b.IsTriforceHere) || (id=1 && level2StairBoxEnabled && level2StairBox.IsTriforceHere)
     member private this.TriforceAndBoxesDone(ignoreHearts:bool) : bool =
         // a box holding the triforce counts as done once the player has the triforce (header toggled), even if the box itself was never marked got
         let boxDone (b:Box) = b.IsDone() || (playerHasTriforce && b.IsOwnTriforce) || (ignoreHearts && b.CellCurrent() = ITEMS.HEARTCONTAINER)
@@ -1116,7 +1118,9 @@ and Dungeon(id,numBoxes) =
         let spotsDone = not ShuffleAnywhere || ([ (if id < 8 then 0 else 1) .. 2 ] |> List.forall (fun s -> not (shuffledKind s) || boxDone shuffleSlotBoxes.[id*3+s]))
         // Between Levels / Anywhere: this level's map must be marked (its own toggle, or the window); its compass only when compasses are shuffled
         let mapAndCompass = not (ShuffleBetweenLevels || ShuffleAnywhere) || (this.PlayerHasMapOfThisDungeon && (not ShuffleCompasses || ShuffleCredits(2, id)))
-        let pieceFoundHere = ((ShuffleAnywhere && ShuffleTriforces && id < 8) || this.PlayerHasOwnTriforce() || (id < 8 && shuffleSlotGot.[id*3])) && spotsDone && mapAndCompass
+        let gotHere (b:Box) = ShuffleBetweenLevels && b.IsTriforceHere && b.PlayerHas() = PlayerHas.YES
+        let inBox = this.Boxes |> Array.exists gotHere || (id=1 && level2StairBoxEnabled && gotHere level2StairBox)
+        let pieceFoundHere = (inBox || (ShuffleAnywhere && ShuffleTriforces && id < 8) || this.PlayerHasOwnTriforce() || (id < 8 && shuffleSlotGot.[id*3])) && spotsDone && mapAndCompass
         match DungeonTrackerInstance.TheDungeonTrackerInstance.Kind with
         | DungeonTrackerInstanceKind.HIDE_DUNGEON_NUMBERS ->
             if pieceFoundHere then

@@ -1667,6 +1667,21 @@ public static class SelfTest
                 if (!box.AttemptToSetForLevel(TRI, YES, 6) || !TrackerModel.ShuffleCredits(0, 6) || TrackerModel.ShuffleCredits(0, 2) || box.IsOwnTriforce)
                     fail("co-op shuffle: a tagged triforce did not light its level only with shuffle off");
                 clear();
+                // Between Levels: a basement piece for level 7 sits in level 3, and lights level 7 only
+                TrackerModel.ShuffleMaps = TrackerModel.ShuffleCompasses = TrackerModel.ShuffleTriforces = true;
+                TrackerModel.ShuffleBetweenLevels = true;
+                if (!box.AttemptToSetForLevel(TRI, YES, 6) || !TrackerModel.GetDungeon(2).TriforceIsInItemSlot || !TrackerModel.ShuffleCredits(0, 6) || TrackerModel.ShuffleCredits(0, 2))
+                    fail("between levels: a tagged basement triforce was not held by its slot, or lit the wrong level");
+                clear();
+                var stair = TrackerModel.GetDungeon(7).Boxes[2];
+                var stairWas = (stair.CellCurrent(), stair.PlayerHas(), stair.ShuffleLevel);
+                if (stair.CurrentlyHasBasementStair && stair.AttemptToSetForLevel(TRI, NO, 6))
+                {
+                    if (!Views.TryToggleHostedPiece(7) || !TrackerModel.ShuffleCredits(0, 6))
+                        fail("between levels: the level's triforce click did not collect the basement piece for its own level");
+                    stair.Set(-1, NO);
+                }
+                stair.AttemptToSetForLevel(stairWas.Item1, stairWas.Item2, stairWas.Item3);
                 // Between Levels: a taken slot arrives, an untaken one changes nothing
                 TrackerModel.ShuffleMaps = TrackerModel.ShuffleCompasses = TrackerModel.ShuffleTriforces = true;
                 TrackerModel.ShuffleBetweenLevels = true;

@@ -520,7 +520,8 @@ public static class Popouts
         {
             var (view, _) = Views.MakeBoxItemWithExtraDecorations(null, box, false, null);   // (draws and redraws; the clicks are below)
             // Shuffle Type Anywhere: every box here takes any item, a triforce / map / compass included (otherwise none takes those three)
-            bool allowed(int id) => TrackerModel.ShuffleAnywhere || !TrackerModel.ITEMS.isShuffleItem(id);
+            bool allowed(int id) => TrackerModel.ShuffleAnywhere || !TrackerModel.ITEMS.isShuffleItem(id)
+                || id == TrackerModel.ITEMS.TRIFORCE && CustomComboBoxes.asksShuffleLevel(id) && box.CurrentlyHasBasementStair;   // (Between Levels: a level's basement box)
             void pickItem() => showMenu(view, done =>
             {
                 var extra = (TrackerModelOptions.ArchipelagoSupport.Value ? new[] { TrackerModel.ITEMS.APITEM, TrackerModel.ITEMS.APITEM_USEFUL, TrackerModel.ITEMS.APITEM_FILLER } : new int[0])
@@ -627,6 +628,9 @@ public static class Popouts
                 if (TrackerModel.ShuffleAnywhere) for (var slot = row < 8 ? 0 : 1; slot <= 2; slot++) boxes.Add(itemBox(TrackerModel.shuffleSlotBoxes[row * 3 + slot]));   // (level 9 has two floor item slots)
                 else for (var slot = row < 8 ? 0 : 1; slot <= 2; slot++) boxes.Add(slotBox(row, slot));
                 var d = TrackerModel.GetDungeon(row);
+                // Between Levels: a Triforce Piece in this level's basement leaves a floor item where the triforce was
+                if (row < 8 && !TrackerModel.ShuffleAnywhere && TrackerModel.ShuffleBetweenLevels && TrackerModel.ShuffleTriforces && d.TriforceIsInItemSlot)
+                    boxes[0] = itemBox(d.ExtraFloorBox);
                 foreach (var box in d.Boxes) boxes.Add(itemBox(box));
                 if (row == 1 && TrackerModel.level2StairBoxEnabled) boxes.Add(itemBox(TrackerModel.level2StairBox));
                 if (row == 8 && TrackerModel.level9FloorBoxEnabled) boxes.Add(itemBox(d.ExtraFloorBox));

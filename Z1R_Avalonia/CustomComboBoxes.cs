@@ -1703,7 +1703,8 @@ public static class CustomComboBoxes
     // Shuffle Type Anywhere: a map, compass or shuffled triforce put in an item box is for a level, asked after the item is picked
     // (an unshuffled triforce stays the dungeon's own piece: without a level tag, on a basement slot)
     public static bool asksShuffleLevel(int ident) =>
-        TrackerModel.ShuffleAnywhere && (ident == TrackerModel.ITEMS.MAP || ident == TrackerModel.ITEMS.COMPASS || ident == TrackerModel.ITEMS.TRIFORCE && TrackerModel.ShuffleTriforces);
+        TrackerModel.ShuffleAnywhere && (ident == TrackerModel.ITEMS.MAP || ident == TrackerModel.ITEMS.COMPASS) ||
+        ident == TrackerModel.ITEMS.TRIFORCE && TrackerModel.ShuffleTriforces && (TrackerModel.ShuffleAnywhere || TrackerModel.ShuffleBetweenLevels);   // (Between Levels: basement slots only)
     // shows the level picker and puts the item in the box for that level; dismissing it changes nothing
     public static async Task setForPickedLevel(CanvasManager cm, TrackerModel.Box box, int ident, TrackerModel.PlayerHas playerHas)
     {
@@ -1808,13 +1809,13 @@ public static class CustomComboBoxes
             // a one-of-a-kind item the player already owns from somewhere other than a dungeon box (bought in a shop, a starting item, checked off on the map) can't be found again
             // an item sitting in another slot of the same dungeon can be picked here even when it is used up: picking it moves it to this slot (the caller clears the other slot)
             var triforceBlocked = !allItemsSelectable && itemMenuTriforceBlocked && ident == TrackerModel.ITEMS.TRIFORCE && ident != boxCellCurrent
-                && !(itemMenuDomain == TrackerModel.allItemWithHeartShuffleChoiceDomain && asksShuffleLevel(ident));   // (a piece for a chosen level goes in any box)
+                && !(itemMenuDomain == TrackerModel.allItemWithHeartShuffleChoiceDomain && TrackerModel.ShuffleAnywhere && asksShuffleLevel(ident));   // (Anywhere: a piece for a chosen level goes in any box)
             var movable = !allItemsSelectable && !progDisabled && !triforceBlocked && ident >= 0 && ident != boxCellCurrent && itemMenuMovableIdents.Contains(ident);   // (a Triforce Piece never moves to a non-basement slot)
             if (movable)
                 ToolTip.SetTip(fe, "Move here from another slot in this dungeon");
             if (triforceBlocked)
             {
-                ToolTip.SetTip(fe, TrackerModel.ShuffleTriforces ? "Triforce Pieces are shuffled: place them in the M/C/Tri Shuffle window" : "A Triforce Piece can only be placed on a basement slot");
+                ToolTip.SetTip(fe, TrackerModel.ShuffleTriforces && !TrackerModel.ShuffleBetweenLevels ? "Triforce Pieces are shuffled: place them in the M/C/Tri Shuffle window" : "A Triforce Piece can only be placed on a basement slot");
                 ToolTip.SetShowOnDisabled(fe, true);
             }
             var ownedElsewhere = !movable && !allItemsSelectable && ident != boxCellCurrent && ident >= 0 && itemMenuDomain == TrackerModel.allItemWithHeartShuffleChoiceDomain && ownedUniqueItem(ident);

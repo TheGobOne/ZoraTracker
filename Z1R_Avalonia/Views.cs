@@ -318,22 +318,23 @@ public static class Views
     // and comes back when the piece is taken out again)
     private static readonly Dictionary<TrackerModel.Box, (int cell, TrackerModel.PlayerHas has, int level)> replacedByPiece =
         new Dictionary<TrackerModel.Box, (int, TrackerModel.PlayerHas, int)>(ReferenceEqualityComparer.Instance);   // (this session only)
-    public static bool TryRightClickTriforcePlacement(int dungeonIndex)
+    public static bool TryRightClickTriforcePlacement(CustomComboBoxes.CanvasManager cm, int dungeonIndex)
     {
         if (dungeonIndex < 0 || dungeonIndex > 7) return false;
         var d = TrackerModel.GetDungeon(dungeonIndex);
         var stairOn = dungeonIndex == 1 && TrackerModel.level2StairBoxEnabled && !(TrackerModel.IsHiddenDungeonNumbers.Invoke(null));
         if (d.TriforceIsInItemSlot)
         {
-            var inSlot = d.Boxes.FirstOrDefault(b => b.IsOwnTriforce);
-            if (inSlot == null && dungeonIndex == 1 && TrackerModel.level2StairBox.IsOwnTriforce) inSlot = TrackerModel.level2StairBox;
+            var inSlot = d.Boxes.FirstOrDefault(b => b.IsTriforceHere);
+            if (inSlot == null && dungeonIndex == 1 && TrackerModel.level2StairBox.IsTriforceHere) inSlot = TrackerModel.level2StairBox;
             if (inSlot == null) return false;
             var replaced = replacedByPiece.Remove(inSlot, out var was);
             inSlot.Set(-1, TrackerModel.PlayerHas.NO);   // (right click again toggles the Triforce Piece back out of the slot)
             if (replaced) inSlot.AttemptToSetForLevel(was.cell, was.has, was.level);   // (refused if the item was marked elsewhere since: the slot stays empty)
             return true;
         }
-        if (TrackerModel.ShuffleTriforces)   // (triforces shuffled: a dungeon box cannot take the piece; taking one out above still works)
+        var between = TrackerModel.ShuffleTriforces && TrackerModel.ShuffleBetweenLevels;
+        if (TrackerModel.ShuffleTriforces && !between)   // (Anywhere: no one box to pick; taking one out above still works)
         {
             Graphics.ErrorBeepWithReminderLogText(TrackerModel.ShuffleAnywhere ? "Triforce Pieces are shuffled: place them in an item box or the M/C/Tri Shuffle window" : "Triforce Pieces are shuffled: place them in the M/C/Tri Shuffle window");
             return true;   // (the click is used up here, so it does not also toggle the level's triforce collected)
@@ -345,17 +346,48 @@ public static class Views
         bool uncollected(TrackerModel.Box b) => !b.PlayerHas().Equals(TrackerModel.PlayerHas.YES) && b.CellCurrent() != TrackerModel.ITEMS.TRIFORCE;   // (a level-tagged piece is not replaced)
         target ??= stairOn ? (uncollected(TrackerModel.level2StairBox) ? TrackerModel.level2StairBox : null)
                            : d.Boxes.Take(3).FirstOrDefault(b => b.CurrentlyHasBasementStair && uncollected(b));
-        if (target == null) return false;
+        if (target == null && !between) return false;
+        if (target == null)
+        {
+            Graphics.ErrorBeepWithReminderLogText("This level has no free basement slot for a Triforce Piece");
+            return true;   // (shuffled: the click does not toggle the level's triforce)
+        }
         var old = (target.CellCurrent(), target.PlayerHas(), target.ShuffleLevel);
         var keep = old.Item1 != -1 && !WPFUI.IsIntraHeartGuess(target);   // (a guessed heart is not kept: it is guessed again if still implied)
-        if (!target.AttemptToSet(TrackerModel.ITEMS.TRIFORCE, TrackerModel.PlayerHas.NO)) return false;
-        replacedByPiece.Remove(target);
-        if (keep)
+        void remember()
         {
+            replacedByPiece.Remove(target);
+            if (!keep) return;
             replacedByPiece[target] = old;
             // (the slot changed some other way: forget what was there)
             onEvent(target.Changed, _ => { if (target.CellCurrent() != TrackerModel.ITEMS.TRIFORCE) replacedByPiece.Remove(target); });
         }
+        if (between)   // (the piece may belong to another level, so ask which)
+        {
+            CustomComboBoxes.GlobalFlag.popupIsActive = true;
+            CustomComboBoxes.StartImmediate(((Func<Task>)(async () =>
+            {
+                try
+                {
+                    await CustomComboBoxes.setForPickedLevel(cm, target, TrackerModel.ITEMS.TRIFORCE, TrackerModel.PlayerHas.NO);
+                    if (target.CellCurrent() == TrackerModel.ITEMS.TRIFORCE) remember();
+                }
+                finally { CustomComboBoxes.GlobalFlag.popupIsActive = false; }
+            }))());
+            return true;
+        }
+        if (!target.AttemptToSet(TrackerModel.ITEMS.TRIFORCE, TrackerModel.PlayerHas.NO)) return false;
+        remember();
+        return true;
+    }
+    // Between Levels: the floor item box covers the basement piece, so the level's triforce click collects it (and lights the level it is for)
+    public static bool TryToggleHostedPiece(int dungeonIndex)
+    {
+        var boxes = TrackerModel.GetDungeon(dungeonIndex).Boxes.AsEnumerable();
+        if (dungeonIndex == 1 && TrackerModel.level2StairBoxEnabled) boxes = boxes.Append(TrackerModel.level2StairBox);
+        var b = boxes.FirstOrDefault(b => b.IsTriforceHere && b.ShuffleLevel >= 0 && b.CurrentlyHasBasementStair);
+        if (b == null) return false;
+        b.SetPlayerHas(b.PlayerHas().Equals(TrackerModel.PlayerHas.YES) ? TrackerModel.PlayerHas.NO : TrackerModel.PlayerHas.YES);
         return true;
     }
     public static Canvas MakeTriforceDisplayView(CustomComboBoxes.CanvasManager cmo, int trackerIndex, OverworldData.OverworldInstance owInstanceOpt)    // cmo non-null means "makeInteractive" (WPF: Some(cm)); owInstanceOpt null for None
@@ -438,7 +470,7 @@ public static class Views
                     ea.Handled = true;
                     redraw();
                 }
-                else if (!CustomComboBoxes.GlobalFlag.popupIsActive && !triforceBlocked[trackerIndex] && !dungeon.HasShuffleTriforceCredit)   // (a triforce lit by shuffle credit is not toggled: the toggle is invisible)
+                else if (!CustomComboBoxes.GlobalFlag.popupIsActive && !triforceBlocked[trackerIndex] && !TryToggleHostedPiece(trackerIndex) && !dungeon.HasShuffleTriforceCredit)   // (a triforce lit by shuffle credit is not toggled: the toggle is invisible)
                 {
                     dungeon.ToggleTriforce();
                     if (dungeon.PlayerHasTriforce() && TrackerModel.IsHiddenDungeonNumbers.Invoke(null) && dungeon.LabelChar == '?')
@@ -840,7 +872,7 @@ public static class Views
                 {
                     var movableNow = movableIdents();
                     CustomComboBoxes.itemMenuMovableIdents = movableNow;
-                    CustomComboBoxes.itemMenuTriforceBlocked = !box.CurrentlyHasBasementStair || TrackerModel.ShuffleTriforces;
+                    CustomComboBoxes.itemMenuTriforceBlocked = !box.CurrentlyHasBasementStair || TrackerModel.ShuffleTriforces && !TrackerModel.ShuffleBetweenLevels;
                     (bool hasResult, (int, TrackerModel.PlayerHas) result) r;
                     try { r = await CustomComboBoxes.DisplayItemComboBox(cm, pos.X, pos.Y, box.CellCurrent(), activationDelta, box.PlayerHas(), extraDecorations, gridClickDismissalWarpReturn); }
                     finally { CustomComboBoxes.itemMenuMovableIdents = new HashSet<int>(); CustomComboBoxes.itemMenuTriforceBlocked = false; }
@@ -927,7 +959,12 @@ public static class Views
                         else
                         {
                             // changing from empty/other-item box to this item value always NO on first hotkey press, as this is 'model harmless'
-                            if (CustomComboBoxes.asksShuffleLevel(i))
+                            var tri = i == TrackerModel.ITEMS.TRIFORCE;
+                            if (tri && TrackerModel.ShuffleTriforces && !TrackerModel.ShuffleBetweenLevels && !TrackerModel.ShuffleAnywhere)
+                                Graphics.ErrorBeepWithReminderLogText("Triforce Pieces are shuffled: place them in the M/C/Tri Shuffle window");
+                            else if (tri && !(TrackerModel.ShuffleAnywhere && TrackerModel.ShuffleTriforces) && !box.CurrentlyHasBasementStair)
+                                Graphics.ErrorBeepWithReminderLogText("A Triforce Piece can only be placed on a basement slot");
+                            else if (CustomComboBoxes.asksShuffleLevel(i))
                             {
                                 CustomComboBoxes.GlobalFlag.popupIsActive = true;
                                 CustomComboBoxes.StartImmediate(((Func<Task>)(async () =>
@@ -936,10 +973,6 @@ public static class Views
                                     finally { CustomComboBoxes.GlobalFlag.popupIsActive = false; }
                                 }))());
                             }
-                            else if (i == TrackerModel.ITEMS.TRIFORCE && TrackerModel.ShuffleTriforces)
-                                Graphics.ErrorBeepWithReminderLogText("Triforce Pieces are shuffled: place them in the M/C/Tri Shuffle window");
-                            else if (i == TrackerModel.ITEMS.TRIFORCE && !box.CurrentlyHasBasementStair)
-                                Graphics.ErrorBeepWithReminderLogText("A Triforce Piece can only be placed on a basement slot");
                             else
                             {
                                 var movedFrom = takeFromOtherSlot(i);

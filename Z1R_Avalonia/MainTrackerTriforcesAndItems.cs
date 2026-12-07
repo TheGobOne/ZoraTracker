@@ -157,9 +157,9 @@ public static class MainTrackerTriforcesAndItems
             {
                 if (i > 7) return -1;
                 var dd = TrackerModel.GetDungeon(i);
-                var k = Array.FindIndex(dd.Boxes, b => b.IsOwnTriforce);
+                var k = Array.FindIndex(dd.Boxes, b => b.IsTriforceHere);
                 if (k >= 0) return (k < 3 && dd.Boxes[k].CurrentlyHasBasementStair) ? k : -1;   // (a Triforce Piece in a non-basement slot gets no staircase backdrop)
-                return (i == 1 && !(TrackerModel.IsHiddenDungeonNumbers.Invoke(null)) && TrackerModel.level2StairBoxEnabled && TrackerModel.level2StairBox.IsOwnTriforce) ? dd.Boxes.Length : -1;
+                return (i == 1 && !(TrackerModel.IsHiddenDungeonNumbers.Invoke(null)) && TrackerModel.level2StairBoxEnabled && TrackerModel.level2StairBox.IsTriforceHere) ? dd.Boxes.Length : -1;
             }
             Control headerOf(int i, int slotK)
             {
@@ -1235,9 +1235,9 @@ public static class MainTrackerTriforcesAndItems
                     Canvas innerc = triforceInnerCanvases[i];
                     var boxes = d.Boxes;
                     int? slotIndex;
-                    var k0 = Array.FindIndex(boxes, b => b.IsOwnTriforce);
+                    var k0 = Array.FindIndex(boxes, b => b.IsTriforceHere);
                     if (k0 >= 0) slotIndex = (k0 < 3 && boxes[k0].CurrentlyHasBasementStair) ? k0 : null;   // (a Triforce Piece in a non-basement slot gets no staircase backdrop)
-                    else slotIndex = (i == 1 && !(TrackerModel.IsHiddenDungeonNumbers.Invoke(null)) && TrackerModel.level2StairBoxEnabled && TrackerModel.level2StairBox.IsOwnTriforce) ? 2 : null;   // the extra level 2 staircase slot shares level 2's bottom cell
+                    else slotIndex = (i == 1 && !(TrackerModel.IsHiddenDungeonNumbers.Invoke(null)) && TrackerModel.level2StairBoxEnabled && TrackerModel.level2StairBox.IsTriforceHere) ? 2 : null;   // the extra level 2 staircase slot shares level 2's bottom cell
                     // detach from wherever it currently is
                     header.Children.Remove(innerc);
                     if (stairBackdrops[i] != null)
@@ -1271,7 +1271,7 @@ public static class MainTrackerTriforcesAndItems
                 {
                     // (only a right click is taken here, and only when it has something to do; left and middle clicks, and any other right click, fall through to the collected toggle / red X)
                     if (ea.GetCurrentPoint(innerc).Properties.PointerUpdateKind != PointerUpdateKind.RightButtonPressed || popupIsActive) return;
-                    if (Views.TryRightClickTriforcePlacement(i)) ea.Handled = true;   // (puts the piece in an empty basement slot, or takes it back out; otherwise the click falls through)
+                    if (Views.TryRightClickTriforcePlacement(cm, i)) ea.Handled = true;   // (puts the piece in an empty basement slot, or takes it back out; otherwise the click falls through)
                 }), RoutingStrategies.Tunnel);
                 foreach (var b in TrackerModel.GetDungeon(i).Boxes)
                     onEvent(b.Changed, _ => RefreshTriforceHeaderOrSlot());
