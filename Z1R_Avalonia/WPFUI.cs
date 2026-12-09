@@ -4130,10 +4130,9 @@ public static class WPFUI
             }
         };
 
-        // triforce decoder chart, left of the ZORA logo: 1Q by default, 2Q for Second Quest / Mixed Second Quest overworlds
-        // (follows the start screen choice and the 1Q/2Q button, since both go through TrackerModel.owInstance)
-        bool questRefIsSecond() =>
-            TrackerModel.owInstance.Quest.Equals(OverworldData.OWQuest.SECOND) || TrackerModel.owInstance.Quest.Equals(OverworldData.OWQuest.MIXED_SECOND);
+        // triforce decoder chart, left of the ZORA logo: the dungeon quest sets the layout, not the overworld quest
+        // (1Q / Shapes by default, 2Q when the Second Quest dungeons toggle above levels 1 and 4 is on)
+        bool questRefIsSecond() => TrackerModel.IsSecondQuestDungeons;
         Control makeQuestRefChart()
         {
             var haves = TrackerModel.GetTriforceHaves();
@@ -4225,7 +4224,7 @@ public static class WPFUI
                 layout.ClearTopLayerHovers();
             }
         };
-        onEvent(TrackerModel.overworldQuestChanged.Publish, _ => updateQuestRef());
+        OptionsMenu.secondQuestDungeonsOptionChanged += updateQuestRef;
         for (int i = 0; i <= 7; i++)
         {
             onEvent(TrackerModel.GetDungeon(i).PlayerHasTriforceChanged, _ => updateQuestRef());
