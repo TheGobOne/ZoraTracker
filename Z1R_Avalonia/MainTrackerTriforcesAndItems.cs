@@ -378,7 +378,7 @@ public static class MainTrackerTriforcesAndItems
                 if (!mainClosing && userClosed) save(false);   // the user closed it themselves: don't reopen it next time
             };
             itemLocationsWindow = w;
-            w.Show();
+            ShowRunCustom.showOwned(w);
             if (userClick) save(true);
         }
     }
@@ -467,7 +467,7 @@ public static class MainTrackerTriforcesAndItems
                 if (!mainClosing && userClosed) save(false);   // the user closed it themselves: don't reopen it next time
             };
             itemProgressWindow = w;
-            w.Show();
+            ShowRunCustom.showOwned(w);
             if (userClick) save(true);
         }
     }

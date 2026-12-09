@@ -937,7 +937,7 @@ public static class Popouts
                 case PopoutKind.ShuffleItemsPopout: if (ReferenceEquals(theShuffleItemsPopoutWindow, w)) theShuffleItemsPopoutWindow = null; break;
             }
         };
-        w.Show();
+        ShowRunCustom.showOwned(w);   // (owned by the main window, so the popout comes to the front with it)
         insideMakePopoutCall = false;
     }
 
@@ -1105,7 +1105,7 @@ public static class Popouts
         }
         w.PositionChanged += (_, _) => saveBounds();
         w.SizeChanged += (_, _) => { if (w.SizeToContent == SizeToContent.Manual) saveBounds(); };
-        w.Show();
+        ShowRunCustom.showOwned(w);
     }
 
     public static bool shuffleIsOn => TrackerModel.ShuffleMaps || TrackerModel.ShuffleCompasses || TrackerModel.ShuffleTriforces;
