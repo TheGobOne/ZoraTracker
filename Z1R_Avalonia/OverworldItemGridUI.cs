@@ -93,7 +93,8 @@ public static class OverworldItemGridUI
             var probe = new string(text.Select(ch => char.IsDigit(ch) ? '0' : ch).ToArray());
             var ft = new FormattedText(probe, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
                                        new Typeface(tb.FontFamily, tb.FontStyle, tb.FontWeight), wanted, null);
-            var avail = tb.Width - tb.Padding.Left - tb.Padding.Right;
+            // 8% slack: on Linux the rendered glyphs (and the caret slot) come out wider than FormattedText measures, which clipped the last digit
+            var avail = (tb.Width - tb.Padding.Left - tb.Padding.Right) * 0.92;
             var fs = (ft.Width > avail && ft.Width > 0.0 && avail > 0.0) ? Math.Floor(wanted * avail / ft.Width * 10.0) / 10.0 : wanted;
             if (Math.Abs(tb.FontSize - fs) > 0.05)
             {
@@ -122,6 +123,7 @@ public static class OverworldItemGridUI
     {
         var r = new TextBox { Text = "timer", FontSize = 42.0, Background = Brushes.Black, Foreground = Brushes.LightGreen, BorderThickness = new Thickness(0.0), IsReadOnly = true, IsHitTestVisible = false };
         Graphics.matchWpfTextTop(r);
+        fitTimerText(r);
         void timerOpacity()
         {
             r.Opacity = TrackerModelOptions.HideTimer.Value ? 0.0 : 1.0;
