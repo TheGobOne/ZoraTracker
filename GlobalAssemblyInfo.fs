@@ -1,7 +1,7 @@
 namespace System
 open System.Reflection
 
-[<assembly: AssemblyVersion("3.3.7.0")>]
-[<assembly: AssemblyFileVersion("3.3.7.0")>]
-[<assembly: AssemblyInformationalVersion("3.3.7")>]
+[<assembly: AssemblyVersion("3.3.8.0")>]
+[<assembly: AssemblyFileVersion("3.3.8.0")>]
+[<assembly: AssemblyInformationalVersion("3.3.8")>]
 do ()
