@@ -911,6 +911,9 @@ public static class Popouts
                 case PopoutKind.ShuffleItemsPopout: TrackerModelOptions.ShuffleItemsPopout_DisplayedLT = s; break;
             }
         }
+        // Avalonia closes owned windows before the owner's Closed event, so theMainWindowHasClosed is still false here: use the close reason instead
+        var closedWithApp = false;
+        w.Closing += (_, e) => closedWithApp = e.CloseReason != WindowCloseReason.WindowClosing || theMainWindowHasClosed;
         w.Closed += (_, _) =>
         {
             // (a resize just before closing is saved now, not dropped with the timer. It uses the bounds remembered while the window was open,
@@ -924,7 +927,7 @@ public static class Popouts
                     ShowRunCustom.writeSettingsSoon();
                 }
             }
-            if (!(theMainWindowHasClosed) && !(insideMakePopoutCall)) noDisplay();
+            if (!(theMainWindowHasClosed) && !closedWithApp && !(insideMakePopoutCall)) noDisplay();
         };
         w.Closed += (_, _) =>   // (so the Popout Windows menu knows it is no longer open)
         {
