@@ -1353,6 +1353,32 @@ public static class SelfTest
             foreach (var (x, y) in new[] { (3, 3), (4, 3), (0, 6), (2, 6), (4, 6), (6, 5) }) { try { set(x, y, unmarked); } catch { } }
             hDoor(3, 3).State = Dungeon.DoorState.UNKNOWN;
         });
+        // a placed blocker shows on the triforce by itself, and the first filled blocker box wins
+        guard("blocker on the triforce", () =>
+        {
+            const int di = 7, TRI = 2;
+            var before = Enumerable.Range(0, 3).Select(j => (TrackerModel.DungeonBlockersContainer.GetDungeonBlocker(di, j), TrackerModel.DungeonBlockersContainer.GetDungeonBlockerAppliesTo(di, j, TRI))).ToArray();
+            var none = TrackerModel.DungeonBlocker.NOTHING;
+            void expect(string want, string what)
+            {
+                var got = string.Concat(Enumerable.Range(0, 3).Select(j => TrackerModel.DungeonBlockersContainer.GetDungeonBlockerAppliesTo(di, j, TRI) ? "1" : "0"));
+                if (got != want) fail($"blocker on the triforce: {what}: checks are {got}, expected {want}");
+            }
+            try
+            {
+                for (int j = 0; j < 3; j++) { TrackerModel.DungeonBlockersContainer.SetDungeonBlocker(di, j, none); TrackerModel.DungeonBlockersContainer.SetDungeonBlockerAppliesTo(di, j, TRI, false); }
+                Views.PlaceDungeonBlocker(di, 2, TrackerModel.DungeonBlocker.MAYBE_LADDER); expect("001", "only the third box filled");
+                Views.PlaceDungeonBlocker(di, 0, TrackerModel.DungeonBlocker.BOMB); expect("100", "the first box filled later");
+                Views.PlaceDungeonBlocker(di, 1, TrackerModel.DungeonBlocker.KEY); expect("100", "the second box filled");
+                Views.PlaceDungeonBlocker(di, 0, none); expect("010", "the first box cleared");
+                TrackerModel.DungeonBlockersContainer.SetDungeonBlockerAppliesTo(di, 1, TRI, false);
+                Views.PlaceDungeonBlocker(di, 1, TrackerModel.DungeonBlocker.BAIT); expect("000", "a check the user removed stays off when the blocker is changed");
+            }
+            finally
+            {
+                for (int j = 0; j < 3; j++) { TrackerModel.DungeonBlockersContainer.SetDungeonBlocker(di, j, before[j].Item1); TrackerModel.DungeonBlockersContainer.SetDungeonBlockerAppliesTo(di, j, TRI, before[j].Item2); }
+            }
+        });
         log($"dungeon and shop checks done ({failures} failures so far)");
 
         // 5. equations19's crash: a box taken out of the tree (its cell was rebuilt under the pointer) gets PointerEntered.

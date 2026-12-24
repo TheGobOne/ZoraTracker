@@ -9,6 +9,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Platform.Storage;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
@@ -101,6 +102,46 @@ public static class OptionsMenu
     // its control, so there's nothing to set. Kept as a call so the lines still match WPF; see PROGRESS.md.)
     private static void setToolTipShowDuration(Control c, int ms) { }
 
+    // the folder manual and finished-run saves go to (the Save box shows and changes it)
+    // (only the folder's own name: the full path could have the username in it, don't display PII on-screen)
+    public static string saveFolderDisplayName()
+    {
+        var f = TrackerModelOptions.SaveFolder;
+        if (string.IsNullOrWhiteSpace(f)) return "Saves";
+        var name = System.IO.Path.GetFileName(System.IO.Path.TrimEndingDirectorySeparator(f));
+        return (name == "" ? f : name) + (SaveAndLoad.SaveFolderMissing() ? " (not found)" : "");   // (a drive's root has no name)
+    }
+    public static async Task chooseSaveFolder()
+    {
+        try
+        {
+            var storage = ShowRunCustom.mainWindow().StorageProvider;
+            var opts = new FolderPickerOpenOptions { Title = "Folder for manual and finished-run saves", AllowMultiple = false };
+            opts.SuggestedStartLocation = await storage.TryGetFolderFromPathAsync(SaveAndLoad.SaveFolderInUse());
+            var picked = await storage.OpenFolderPickerAsync(opts);
+            var path = picked.Count > 0 ? picked[0].TryGetLocalPath() : null;
+            if (path != null)
+            {
+                bool same(string a, string b) => System.IO.Path.TrimEndingDirectorySeparator(a).Equals(System.IO.Path.TrimEndingDirectorySeparator(b), StringComparison.OrdinalIgnoreCase);
+                TrackerModelOptions.SaveFolder = same(path, SaveAndLoad.SavesDirectory) ? "" : path;   // (picking the Saves folder goes back to the default)
+                TrackerModelOptions.writeSettings();
+            }
+        }
+        catch (Exception e) { Graphics.ErrorBeepWithReminderLogText("Could not choose the save folder: " + e.Message); }
+    }
+
+    // 'Save as': the system's own save window; returns the chosen path, or null if cancelled
+    public static async Task<string> chooseSaveAsPath(string suggestedName)
+    {
+        var storage = ShowRunCustom.mainWindow().StorageProvider;
+        var opts = new FilePickerSaveOptions { Title = "Save as", SuggestedFileName = suggestedName, DefaultExtension = "json", ShowOverwritePrompt = true,
+                                               FileTypeChoices = new[] { new FilePickerFileType("ZORATracker save") { Patterns = new[] { "*.json" } } } };
+        opts.SuggestedStartLocation = await storage.TryGetFolderFromPathAsync(SaveAndLoad.SaveFolderInUse());
+        return (await storage.SaveFilePickerAsync(opts))?.TryGetLocalPath();
+    }
+
+    public static event Action bombCandleCornerIconsChanged;
+    public static void triggerBombCandleCornerIconsChanged() => bombCandleCornerIconsChanged?.Invoke();
     public static void link(CheckBox cb, TrackerModelOptions.Bool b, bool needFU, Action otherEffect)
     {
         void effect()
@@ -137,6 +178,7 @@ public static class OptionsMenu
         ("Show dungeon hint icons", "Uncheck to hide the dim question-mark icons above the dungeons and other items\n(where you click to pick a location hint)", TrackerModelOptions.ShowDungeonHintIcons, false, triggerShowDungeonHintIconsOptionChanged),
         ("BOARD instead of LEVEL", "Check this to label the dungeon tabs and headers BOARD-1 ... BOARD-9\ninstead of LEVEL-1 ... LEVEL-9", TrackerModelOptions.BOARDInsteadOfLEVEL, false, triggerBOARDInsteadOfLEVELOptionChanged),
         ("Show basement info", "Check this if empty dungeon item boxes should suggest whether they are found as\nbasement items rather than floor drops (no effect when Hidden Dungeon Numbers)", TrackerModelOptions.ShowBasementInfo, false, triggerShowBasementInfoOptionChanged),
+        ("Bomb / candle icons", "Check this to show a small bomb or candle in the corner of a dungeon that is on a map spot\nneeding bombs or the candle, like the raft and power bracelet icons", TrackerModelOptions.BombCandleCornerIcons, false, triggerBombCandleCornerIconsChanged),
         ("Door inference","Check this to mark a green door when you mark a new room, if the point of entry can be inferred", TrackerModelOptions.DoDoorInference, false, () => { }),
         ("Enemy inference", "Check this to mark a possible recorder block when you mark a Digdogger room,\nand a possible bow and arrow block when you mark a Gohma room", TrackerModelOptions.EnemyInference, false, () => { }),
         ("Book for helpful hints","Check this if both 'Book To Understand Old Men' flag is on, and\n'Helpful' hints are available. The tracker will let you left-click\nOld Man Hint rooms to toggle whether you have read them yet.", TrackerModelOptions.BookForHelpfulHints, false, triggerBookForHelpfulHintsOptionChanged),

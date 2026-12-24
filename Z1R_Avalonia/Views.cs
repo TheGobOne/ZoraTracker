@@ -164,6 +164,10 @@ public static class Views
                         Graphics.BMPtoImage(Graphics.ladder_bmp)
                     : owInstance.Whistleable(location.Item1, location.Item2) ?
                         Graphics.BMPtoImage(Graphics.recorder_bmp)
+                    : TrackerModelOptions.BombCandleCornerIcons.Value && owInstance.Bombable(location.Item1, location.Item2) ?
+                        Graphics.BMPtoImage(Graphics.bomb_bmp)
+                    : TrackerModelOptions.BombCandleCornerIcons.Value && owInstance.Burnable(location.Item1, location.Item2) ?
+                        Graphics.BMPtoImage(Graphics.red_candle_bmp)
                     :
                         null;
                 if (icon != null)
@@ -311,6 +315,33 @@ public static class Views
         return root;
     }
     public static readonly List<Action> redrawTriforces = new List<Action>();
+    // Puts a blocker in a dungeon's blocker box and keeps its 'Applies to... Triforce' check on the first filled box, so that blocker's icon shows on the triforce.
+    // Changing the blocker in a filled box leaves the checks as the user has them. (Loads and co-op updates carry their own checks, so they do not come through here.)
+    public static void PlaceDungeonBlocker(int dungeonIndex, int blockerIndex, TrackerModel.DungeonBlocker db)
+    {
+        const int TRIFORCE = 2;
+        var n = TrackerModel.DungeonBlockersContainer.MAX_BLOCKERS_PER_DUNGEON;
+        bool isEmpty(int j) => TrackerModel.DungeonBlockersContainer.GetDungeonBlocker(dungeonIndex, j).Equals(TrackerModel.DungeonBlocker.NOTHING);
+        bool isChecked(int j) => TrackerModel.DungeonBlockersContainer.GetDungeonBlockerAppliesTo(dungeonIndex, j, TRIFORCE);
+        void check(int j, bool b) { if (isChecked(j) != b) TrackerModel.DungeonBlockersContainer.SetDungeonBlockerAppliesTo(dungeonIndex, j, TRIFORCE, b); }
+        int firstFilled() { for (int j = 0; j < n; j++) if (!isEmpty(j)) return j; return -1; }
+        var wasEmpty = isEmpty(blockerIndex);
+        var wasFirst = firstFilled() == blockerIndex;
+        TrackerModel.DungeonBlockersContainer.SetDungeonBlocker(dungeonIndex, blockerIndex, db);
+        if (isEmpty(blockerIndex))
+        {
+            var handOver = !wasEmpty && wasFirst && isChecked(blockerIndex);   // (the next filled box takes over from a cleared first one)
+            check(blockerIndex, false);
+            if (handOver && firstFilled() is var next && next >= 0) check(next, true);
+        }
+        else if (wasEmpty)
+        {
+            if (firstFilled() == blockerIndex)
+                for (int j = 0; j < n; j++) check(j, j == blockerIndex);
+            else
+                check(blockerIndex, false);
+        }
+    }
     public static readonly bool[] triforceBlocked = new bool[9];   // middle-clicking a dungeon's triforce above it puts a red X on it, and it can't be collected until the X is removed (this session only)
     // right click on a dungeon's numbered triforce (dungeons 1-8): puts the Triforce Piece in an empty basement item slot, or takes it back out of the slot it is in.
     // Returns true when it did something (the click is then used up); false lets the click do its normal job (the collected toggle).
@@ -504,6 +535,7 @@ public static class Views
         onEventInTree(innerc, TrackerModel.DungeonBlockersContainer.AnyBlockerChanged, _ => redraw(), null);
         Action redrawA = redraw;
         WhileInTree(innerc, () => redrawTriforces.Add(redrawA), () => redrawTriforces.Remove(redrawA), null);
+        WhileInTree(innerc, () => OptionsMenu.bombCandleCornerIconsChanged += redrawA, () => OptionsMenu.bombCandleCornerIconsChanged -= redrawA, redrawA);
         return innerc;
     }
     public static Canvas MakeLevel9View(OverworldData.OverworldInstance owInstanceOpt)   // (owInstanceOpt: null for None)
@@ -526,6 +558,8 @@ public static class Views
         onNewLocationKnownInTree(level9NumeralCanvas, dungeon.HasBeenLocatedChanged, redraw, redraw);
         // redraw if hinting changes
         onEventInTree(level9NumeralCanvas, TrackerModel.LevelHintChanged.Invoke(8), _ => redraw(), null);
+        Action redrawA = redraw;
+        WhileInTree(level9NumeralCanvas, () => OptionsMenu.bombCandleCornerIconsChanged += redrawA, () => OptionsMenu.bombCandleCornerIconsChanged -= redrawA, redrawA);
         return level9NumeralCanvas;
     }
     public static Canvas MakeColorNumberCanvasForHDN(int dungeonIndex)

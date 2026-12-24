@@ -2666,7 +2666,7 @@ public static class Program
                         {
                             var ofd = new OpenFileDialog();
                             SaveAndLoad.EnsureSavesDirectory();
-                            ofd.InitialDirectory = SaveAndLoad.SavesDirectory;
+                            ofd.InitialDirectory = SaveAndLoad.SaveFolderInUse();
                             ofd.Filter = "All JSON files|*.json|ZTracker saves|zt-save-*.json|All Files|*.*";
                             var r = await ofd.ShowDialog(this);
                             pickedPath = (r.HasValue && r.Value) ? ofd.FileName : null;

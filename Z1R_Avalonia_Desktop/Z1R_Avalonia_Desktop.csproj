@@ -26,6 +26,11 @@
   <ItemGroup>
     <ProjectReference Include="..\Z1R_Avalonia\Z1R_Avalonia.csproj" />
   </ItemGroup>
+  <!-- A plain build needs the machine's .NET. Self-contained runtime files left in the build folder by an earlier win-x64 publish make the exe
+       look for .NET inside its own folder and fail with "You must install or update .NET", so a plain build removes them. -->
+  <Target Name="RemoveStraySelfContainedHost" AfterTargets="Build" Condition="'$(RuntimeIdentifier)' == ''">
+    <Delete Files="$(OutDir)hostfxr.dll;$(OutDir)hostpolicy.dll" ContinueOnError="true" />
+  </Target>
   <!-- Co-op hosting: publishing for any system also publishes the co-op host next to the app
        (Z1R_SignalRHost.exe on Windows, Z1R_SignalRHost elsewhere; the names Dungeon.startLocalSignalRHost looks for). -->
   <Target Name="PublishCoopHost" AfterTargets="Publish"

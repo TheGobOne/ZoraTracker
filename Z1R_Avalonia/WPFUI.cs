@@ -4336,6 +4336,7 @@ public static class WPFUI
                         // ask for an optional name for the save file (blank = the usual date-time name; clicking outside the box or Cancel saves nothing)
                         var nameWh = new ManualResetEvent(false);
                         string chosen = null;
+                        var saveAsPath = "";
                         var nameTitle = new TextBox { IsHitTestVisible = false, BorderThickness = new Thickness(0.0), FontSize = 16.0, Margin = new Thickness(3.0), Foreground = Brushes.Orange, Background = Brushes.Black, Text = "Name this save (optional)\nBlank uses the date and time" };
                         var nameTB = new TextBox { FontSize = 16.0, Foreground = Brushes.Orange, Background = Brushes.Black, CaretBrush = Brushes.Orange, MaxLength = 60, Width = 360.0, Margin = new Thickness(3.0, 6.0, 3.0, 6.0) };
                         var nameSaveBtn = new Button { Content = " Save ", Margin = new Thickness(3.0), Focusable = false };
@@ -4367,6 +4368,31 @@ public static class WPFUI
                         var nameSp = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(6.0) };
                         nameSp.Children.Add(nameTitle);
                         nameSp.Children.Add(nameTB);
+                        if (!Platform.isBrowser)   // (the web version cannot save to a folder of the user's choice)
+                        {
+                            var folderText = new TextBlock { FontSize = 14.0, Foreground = Brushes.Orange, MaxWidth = 340.0, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(6.0, 0.0, 6.0, 6.0) };
+                            void showFolder() => folderText.Text = "Folder: " + OptionsMenu.saveFolderDisplayName();
+                            showFolder();
+                            var folderBtn = new Button { Content = " Change folder... ", Margin = new Thickness(3.0), Focusable = false };
+                            folderBtn.Click += async (_, _) => { await OptionsMenu.chooseSaveFolder(); showFolder(); nameTB.Focus(); };
+                            nameSp.Children.Add(folderText);
+                            nameButtons.Children.Insert(0, folderBtn);
+                            // Save as...: the system's save window, for this one save (the folder above stays as it is); cancelling it returns to this box
+                            var saveAsBtn = new Button { Content = " Save as... ", Margin = new Thickness(3.0), Focusable = false };
+                            saveAsBtn.Click += async (_, _) =>
+                            {
+                                try
+                                {
+                                    var typed = (nameTB.Text ?? "").Trim();
+                                    var path = await OptionsMenu.chooseSaveAsPath(typed != "" ? typed : "zt-save-manual-" + DateTime.Now.ToString("yyyy-MM-dd-HH-mm-ss"));
+                                    if (path == null) { nameTB.Focus(); return; }
+                                    saveAsPath = path;
+                                    finishName();
+                                }
+                                catch (Exception e) { Graphics.ErrorBeepWithReminderLogText("Could not open the save window: " + e.Message); }
+                            };
+                            nameButtons.Children.Insert(2, saveAsBtn);   // (Change folder, Save, Save as, Cancel)
+                        }
                         nameSp.Children.Add(nameButtons);
                         var nameBorder = new Border { Child = nameSp, Background = Brushes.Black, BorderThickness = new Thickness(4.0), BorderBrush = Brushes.Gray };
                         // (the Save / Cancel buttons were invisible (no fill, no border, black text) with only the app-wide style; give the dialog the rounded dark button look the message boxes use)
@@ -4382,9 +4408,11 @@ public static class WPFUI
                         {
                             var typedName = chosen;
                             SaveAndLoad.pendingManualSaveName = typedName;
+                            SaveAndLoad.pendingManualSavePath = saveAsPath;
                             var filename = MakeManualSave();
                             filename = System.IO.Path.GetFileName(filename);  // remove directory info (could have username in path, don't display PII on-screen)
-                            var r = await CustomComboBoxes.DoModalMessageBox(cm, null, $"ZORATracker data saved to file\n{filename}", new[] { "OK" });
+                            var missingNote = saveAsPath == "" && SaveAndLoad.SaveFolderMissing() ? "\n(the Save folder was not found, so it went to the Saves folder)" : "";
+                            var r = await CustomComboBoxes.DoModalMessageBox(cm, null, $"ZORATracker data saved to file\n{filename}{missingNote}", new[] { "OK" });
                             _ = r;
                             popupIsActive = false;
                         }
@@ -4397,6 +4425,7 @@ public static class WPFUI
                     {
                         HotKeys.suspendHotKeys = false;
                         SaveAndLoad.pendingManualSaveName = "";
+                        SaveAndLoad.pendingManualSavePath = "";
                         var r = await CustomComboBoxes.DoModalMessageBox(cm, System.Drawing.SystemIcons.Error, $"ZORATracker was unable to save the\ntracker state to a file\nError:\n{error.Message}", new[] { "OK" });
                         _ = r;
                         popupIsActive = false;

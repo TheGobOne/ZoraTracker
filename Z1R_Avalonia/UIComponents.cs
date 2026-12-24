@@ -1428,7 +1428,7 @@ public static class UIComponents
                 }
             });
             void SetNewValue(TrackerModel.DungeonBlocker db) =>
-                TrackerModel.DungeonBlockersContainer.SetDungeonBlocker(dungeonIndex, blockerIndex, db);   // no collection logic: any blocker may be selected
+                Views.PlaceDungeonBlocker(dungeonIndex, blockerIndex, db);   // no collection logic: any blocker may be selected
             void activate(int activationDelta)
             {
                 popupIsActive = true;

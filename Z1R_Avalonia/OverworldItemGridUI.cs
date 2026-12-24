@@ -460,6 +460,7 @@ public static class OverworldItemGridUI
             Views.drawTinyIconIfLocationIsOverworldBlock(c, TrackerModel.owInstance, TrackerModel.mapStateSummary.Sword2Location);
         }
         redrawWhiteSwordCanvas(white_sword_canvas);
+        OptionsMenu.bombCandleCornerIconsChanged += () => redrawWhiteSwordCanvas(white_sword_canvas);
         {   // (also with Hide Dungeon Numbers: the numbered triforce row that used to occupy this space is gone)
             // location hint boxes in the row above the item boxes: white sword (9) and magical sword (10) only (the ladder and armos boxes need no hint)
             // (this is kinda gross, poking these onto appMainCanvas, but it doesn't fit into normal layout rules easily)
@@ -702,6 +703,7 @@ public static class OverworldItemGridUI
                                             Graphics.alternativeOverworldMapFilename, Graphics.shouldInitiallyHideOverworldMap, currentRecorderDestinationIndex,
                                             toggleBookShieldCheckBox.IsChecked.Value, bookIsAtlasCheckBox.IsChecked.Value, SaveAndLoad.SaveType.FinishedSave);
                         Platform.OfferDownload(filename);   // (port: the browser build also downloads it)
+                        if (SaveAndLoad.SaveFolderMissing()) Graphics.ErrorBeepWithReminderLogText("The Save folder was not found, so the finished run was saved to the Saves folder.");
                     }
                     catch (Exception e)
                     {

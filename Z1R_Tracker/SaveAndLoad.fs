@@ -4,6 +4,14 @@
 let SavesDirectory = System.IO.Path.Combine(System.AppDomain.CurrentDomain.BaseDirectory, "Saves")
 let EnsureSavesDirectory() =
     try System.IO.Directory.CreateDirectory(SavesDirectory) |> ignore with _ -> ()
+// where manual and finished-run saves go: the chosen Save folder if it exists, else the Saves folder (the autosave always stays in the Saves folder: crash recovery looks there)
+let SaveFolderInUse() =
+    let f = TrackerModelOptions.SaveFolder
+    if System.String.IsNullOrWhiteSpace(f) then SavesDirectory
+    else
+        try (if System.IO.Directory.Exists(f) then f else SavesDirectory) with _ -> SavesDirectory
+let SaveFolderMissing() =   // a Save folder is chosen but cannot be found (an unplugged drive, a deleted folder): saves go to the Saves folder instead
+    not (System.String.IsNullOrWhiteSpace(TrackerModelOptions.SaveFolder)) && SaveFolderInUse() <> TrackerModelOptions.SaveFolder
 let AutoSaveFilename = System.IO.Path.Combine(SavesDirectory, "zt-save-zz-autosave.json")
 
 [<AllowNullLiteral>]
@@ -590,6 +598,7 @@ let LoadWarning(savedAppVersion:string, savedFormatVersion:int) : string option 
     else Some (sprintf "This save was made by version '%s'.\nLoading it will probably fail" v)
 
 let mutable pendingManualSaveName = ""   // set by the Save button's name popup just before a manual save; used once, then cleared (blank = date-time name)
+let mutable pendingManualSavePath = ""   // set by the Save box's "Save as" just before a manual save: the full path to write (an existing file is replaced; the save window has asked); used once, then cleared
 /// The lines of a save file for the current state (SaveAll writes them to a file; the selftest reads them back without touching the Saves folder)
 let BuildSaveLines(notesText:string, selectedDungeonTab:int, dungeonModelsJsonLines:string[], drawingLayerJsonLines:string[],
                     alternativeOverworldMapFilename, shouldInitiallyHideOverworldMap:bool, currentRecorderDestinationIndex, isBoomstickSeed, isAtlasSeed) : string[] =
@@ -659,6 +668,11 @@ let SaveAll(notesText:string, selectedDungeonTab:int, dungeonModelsJsonLines:str
     let lines = BuildSaveLines(notesText, selectedDungeonTab, dungeonModelsJsonLines, drawingLayerJsonLines, alternativeOverworldMapFilename, shouldInitiallyHideOverworldMap, currentRecorderDestinationIndex, isBoomstickSeed, isAtlasSeed)
     let filename =
         match saveType with
+        | ManualSave when pendingManualSavePath <> "" ->
+            let p = pendingManualSavePath
+            pendingManualSavePath <- ""
+            pendingManualSaveName <- ""
+            p
         | ManualSave ->
             let invalid = System.IO.Path.GetInvalidFileNameChars()
             let typed = (System.String(pendingManualSaveName |> Seq.filter (fun c -> not (Array.contains c invalid)) |> Seq.toArray)).Trim()
@@ -666,16 +680,16 @@ let SaveAll(notesText:string, selectedDungeonTab:int, dungeonModelsJsonLines:str
             let typed = if typed.ToLowerInvariant().EndsWith(".json") then typed.Substring(0, typed.Length-5) else typed
             let typed = typed.Trim().TrimEnd('.')
             if typed = "" then
-                System.IO.Path.Combine(SavesDirectory, "zt-save-manual-" + System.DateTime.Now.ToString("yyyy-MM-dd-HH-mm-ss") + ".json")
+                System.IO.Path.Combine(SaveFolderInUse(), "zt-save-manual-" + System.DateTime.Now.ToString("yyyy-MM-dd-HH-mm-ss") + ".json")
             else
                 // the file is just <name>.json; if that name is already taken, add -2, -3, ... rather than overwrite
-                let mutable p = System.IO.Path.Combine(SavesDirectory, typed + ".json")
+                let mutable p = System.IO.Path.Combine(SaveFolderInUse(), typed + ".json")
                 let mutable n = 2
                 while System.IO.File.Exists(p) do
-                    p <- System.IO.Path.Combine(SavesDirectory, sprintf "%s-%d.json" typed n)
+                    p <- System.IO.Path.Combine(SaveFolderInUse(), sprintf "%s-%d.json" typed n)
                     n <- n + 1
                 p
-        | FinishedSave -> System.IO.Path.Combine(SavesDirectory, "zt-save-completed-" + System.DateTime.Now.ToString("yyyy-MM-dd-HH-mm-ss") + ".json")
+        | FinishedSave -> System.IO.Path.Combine(SaveFolderInUse(), "zt-save-completed-" + System.DateTime.Now.ToString("yyyy-MM-dd-HH-mm-ss") + ".json")
         | AutoSave -> AutoSaveFilename
     //let filename = "J:\\-impossiblesdkgfjhsdg;kdahfskjgfdhsgfh;lahjds;ljfdhs;ljfhldashfldashlfadshgflhjdgflajdgfjkl"  // test errors
     EnsureSavesDirectory()

@@ -274,10 +274,10 @@ public static class DungeonUI
                 { } // there is already a hard block marked, do nothing
                 else if (firstMaybe != -1)
                     // change maybe to full
-                    TrackerModel.DungeonBlockersContainer.SetDungeonBlocker(dungeonIndex, firstMaybe, full);
+                    Views.PlaceDungeonBlocker(dungeonIndex, firstMaybe, full);
                 else if (firstEmpty != -1)
                     // mark a maybe
-                    TrackerModel.DungeonBlockersContainer.SetDungeonBlocker(dungeonIndex, firstEmpty, maybe);
+                    Views.PlaceDungeonBlocker(dungeonIndex, firstEmpty, maybe);
                 else
                     // there was no prior blocker of this kind, but there's no empty box to mark one
                     Graphics.ErrorBeepWithReminderLogText($"There are no empty blocker boxes to mark a {full.AsHotKeyName()} in this dungeon");
@@ -2327,7 +2327,7 @@ public static class DungeonUI
                         if (all.Any(x => x.Equals(maybeBlock) || x.Equals(hard))) return;
                         var slot = all.FindIndex(x => x.Equals(TrackerModel.DungeonBlocker.NOTHING));
                         if (slot < 0) return;
-                        TrackerModel.DungeonBlockersContainer.SetDungeonBlocker(di, slot, maybeBlock);
+                        Views.PlaceDungeonBlocker(di, slot, maybeBlock);
                         unremarkedInferences.Add((level, md));
                     }
 
@@ -2538,7 +2538,7 @@ public static class DungeonUI
                                                         }
                                                     }
                                                     var slot = make_slot();
-                                                    if (slot is int k2) TrackerModel.DungeonBlockersContainer.SetDungeonBlocker(di, k2, TrackerModel.DungeonBlocker.MAYBE_LADDER);
+                                                    if (slot is int k2) Views.PlaceDungeonBlocker(di, k2, TrackerModel.DungeonBlocker.MAYBE_LADDER);
                                                 }
                                                 break;
                                             }

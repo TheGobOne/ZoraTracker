@@ -127,6 +127,8 @@ let MenuLayouts = new System.Collections.Generic.Dictionary<string,string[]>()
 let mutable UseOldPotionLetterIcons = Bool(true)   // the old potion/letter icons are always used now (no longer an option)
 let mutable DisplayIconsInDungeonMap = Bool(false)
 let mutable ShowDungeonHintIcons = Bool(true)
+let mutable BombCandleCornerIcons = Bool(false)   // a dungeon on a bomb / candle tile gets the same corner icon as a raft / bracelet one
+let mutable SaveFolder = ""   // where manual and finished-run saves go ("" = the Saves folder next to the program)
 let mutable IgnoreHeartsForDungeonDim = Bool(false)   // a dungeon dims as complete without needing its heart containers collected
 let mutable ShowOffTileEdges = Bool(true)   // dungeon map: a red 'no bomb' edge on each side of a room that touches an OFF tile
 let mutable DungeonMapLocationHintOpacity = 0.3
@@ -281,6 +283,8 @@ type ReadWrite() =
     member val MenuLayouts : System.Collections.Generic.Dictionary<string,string[]> = new System.Collections.Generic.Dictionary<string,string[]>() with get,set
     member val DisplayIconsInDungeonMap = false with get,set
     member val ShowDungeonHintIcons = true with get,set
+    member val BombCandleCornerIcons = false with get,set
+    member val SaveFolder = "" with get,set
     member val IgnoreHeartsForDungeonDim = false with get,set
     member val ShowOffTileEdges = true with get,set
     member val DungeonMapLocationHintOpacity = 0.3 with get,set
@@ -443,6 +447,8 @@ let private writeImpl(filename) =
     data.MenuLayouts <- new System.Collections.Generic.Dictionary<string,string[]>(MenuLayouts)
     data.DisplayIconsInDungeonMap <- DisplayIconsInDungeonMap.Value
     data.ShowDungeonHintIcons <- ShowDungeonHintIcons.Value
+    data.BombCandleCornerIcons <- BombCandleCornerIcons.Value
+    data.SaveFolder <- SaveFolder
     data.IgnoreHeartsForDungeonDim <- IgnoreHeartsForDungeonDim.Value
     data.ShowOffTileEdges <- ShowOffTileEdges.Value
     data.DungeonMapLocationHintOpacity <- DungeonMapLocationHintOpacity
@@ -616,6 +622,8 @@ let private read(filename) =
             for kv in data.MenuLayouts do MenuLayouts.[kv.Key] <- kv.Value
         DisplayIconsInDungeonMap.Value <- data.DisplayIconsInDungeonMap
         ShowDungeonHintIcons.Value <- data.ShowDungeonHintIcons
+        BombCandleCornerIcons.Value <- data.BombCandleCornerIcons
+        SaveFolder <- (if isNull data.SaveFolder then "" else data.SaveFolder)
         IgnoreHeartsForDungeonDim.Value <- data.IgnoreHeartsForDungeonDim
         ShowOffTileEdges.Value <- data.ShowOffTileEdges
         DungeonMapLocationHintOpacity <- max 0.05 (min 1.0 data.DungeonMapLocationHintOpacity)
