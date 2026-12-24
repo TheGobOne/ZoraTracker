@@ -913,7 +913,9 @@ public static class Popouts
         }
         // Avalonia closes owned windows before the owner's Closed event, so theMainWindowHasClosed is still false here: use the close reason instead
         var closedWithApp = false;
+#if !BROWSER
         w.Closing += (_, e) => closedWithApp = e.CloseReason != WindowCloseReason.WindowClosing || theMainWindowHasClosed;
+#endif
         w.Closed += (_, _) =>
         {
             // (a resize just before closing is saved now, not dropped with the timer. It uses the bounds remembered while the window was open,
