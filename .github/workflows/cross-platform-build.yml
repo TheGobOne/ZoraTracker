@@ -30,7 +30,7 @@ jobs:
           fi
 
   macos:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
